@@ -92,7 +92,7 @@ set "FIRST_RUN=1"
 
     REM ---- Open browser only on the very first launch ----
     if "!FIRST_RUN!"=="1" (
-        start "" http://127.0.0.1:!PORT!
+        call :open_browser "http://127.0.0.1:!PORT!"
         set "FIRST_RUN=0"
     )
 
@@ -161,6 +161,26 @@ REM ====================================================================
             echo [PORT] Force-killing zombie PID %%p on :%_TARGET_PORT% ...
             taskkill /PID %%p /F >nul 2>nul
         )
+    )
+    endlocal
+    goto :eof
+
+:open_browser
+    REM Opens %1 in Google Chrome when it is installed, otherwise in the
+    REM Windows default browser. Chrome is named explicitly because a Windows
+    REM update can silently reset the default browser to Edge.
+    setlocal
+    set "_URL=%~1"
+    set "_CHROME="
+    if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" set "_CHROME=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
+    if not defined _CHROME if exist "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" set "_CHROME=%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"
+    if not defined _CHROME if exist "%LocalAppData%\Google\Chrome\Application\chrome.exe" set "_CHROME=%LocalAppData%\Google\Chrome\Application\chrome.exe"
+    if defined _CHROME (
+        echo [BROWSER] Opening !_URL! in Google Chrome ...
+        start "" "!_CHROME!" "!_URL!"
+    ) else (
+        echo [BROWSER] Chrome not found - opening !_URL! in the default browser ...
+        start "" "!_URL!"
     )
     endlocal
     goto :eof
