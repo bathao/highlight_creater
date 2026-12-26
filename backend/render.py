@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
 from PIL import Image, ImageDraw, ImageFont
+from . import ball
 
 
 # --------------------------------------------------------------------------
@@ -100,6 +101,9 @@ class Clip:
     # `brightness` with the neutral footage profile (old clients/projects).
     color: Optional[dict] = None
     crop: Optional[dict] = None  # {"x","y","w","h"} fractions of the source frame; None = full frame (set per source)
+    trail: Optional[dict] = None
+    # A trimmed source export reads a track keyed to the entire source.
+    trail_span: Optional[Tuple[float, float]] = None
 
     @property
     def duration(self) -> float:
@@ -184,6 +188,7 @@ class RenderJob:
     stage: str = ""
     message: str = ""
     output_file: str = ""
+    track_id: str = ""
     error: str = ""
 
     # internal
@@ -804,6 +809,17 @@ def render_intro(
     _run_ffmpeg(args, job.intro_seconds, on_progress, job.cancel)
 
 
+def _add_trail(vf, job, clip, width, height, crop_px, fps, replay=False):
+    style = clip.trail
+    if not style or not style["enabled"] or (style["replay"] and not replay):
+        return vf
+    path = TEMP_DIR / f"{job.job_id}_{uuid.uuid4().hex}.ass"
+    factor = 1 / max(.05, job.slow_ratio) if replay else 1
+    ball.write_overlay(path, clip.video_path or job.video_path, clip,
+                       width, height, crop_px, factor, fps)
+    return f"{vf},ass=filename='{_esc_ff_path(str(path))}'"
+
+
 def render_real(
     job: RenderJob,
     clip: Clip,
@@ -827,6 +843,7 @@ def render_real(
     ]
     vf = _video_filter(width, height, fps, brightness=clip.brightness, color=clip.color,
                        crop_px=crop_px)
+    vf = _add_trail(vf, job, clip, width, height, crop_px, fps)
     if source_has_audio:
         # Map the source's own audio.
         args += [
@@ -875,6 +892,7 @@ def render_slowmo(
     badge = _slowmo_badge_filter(height)
     vf = _video_filter(width, height, fps, setpts=factor, brightness=clip.brightness,
                        color=clip.color, crop_px=crop_px)
+    vf = _add_trail(vf, job, clip, width, height, crop_px, fps, replay=True)
     if badge:
         vf = f"{vf},{badge}"
 

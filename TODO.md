@@ -1,7 +1,14 @@
 # TODO — Highlight Creator
 
-> Open work items, ordered by priority. Last synced against the code: 2026-11-02 (`start.bat` opens the app in Google Chrome when available, with a fallback to the Windows default browser; v1.15 — Export source From / To, a part of the source, committed `dcb83a9` and pushed to GitHub 2026-10-29; before that v1.14 + v1.14.1 — timeline hover thumbnails + auto-mute at speed ≠ 1×, `872eb85`; v1.13 — Export full source, `0fde39d`; both pushed to GitHub 2026-10-25; before that no code changes since v1.12 `bfcbfe9` / docs `92d733d`, 2026-10-10; v1.12 in use — a 720p full render on 2026-10-15 + two 1080p per-event exports on 2026-10-24, earlier outputs deleted by hand again; before that no code changes since v1.11 `2783163` / docs `9cfee99`, 2026-09-27; v1.11 in production use 2026-09-27 → 2026-10-09 (5 full renders + 2 per-event exports, 1080p tier, crop visibly in use); v1.10 `f04ec61` used 2026-09-26 (two 720p renders); v1.9 `e35d43b`; v1.8.1 used 2026-09-11 → 2026-09-23; manual crop checklist still pending; pushed to GitHub `origin` = https://github.com/bathao/highlight_creater on 2026-10-10).
-> See [progress.md](progress.md) for everything already done.
+## 2026-12-26 · Ball Trail follow-up
+
+- [ ] Label independent rallies with visible and absent balls, then measure precision, recall and pixel error across nearby tables, occlusions, bounces and fast smashes. The [beta measurements](BALL_TRAIL_PLAN.md) cover timing, synchronization and detection coverage.
+- [ ] Evaluate camera moves, repeated frames, subtle cuts and switches to another game. Verify the two matching BlurBall mirror files against the official download once the university host is back online.
+- [ ] Consider point correction after evaluating the source and event workflows.
+
+## General backlog
+
+> Updated 2026-12-26. See [progress.md](progress.md) for current behavior, checks and release history.
 
 ---
 
@@ -90,6 +97,9 @@
 
 ## P3 — Testing & DevX
 
+- [x] **Ball Trail regression suite** in [tests/](tests/). All 17 tests passed on the development GPU. The core tests run without model files.
+- [ ] Automate the browser checks for source and event previews, legacy project reload, style editing and trimmed exports using isolated test fixtures.
+
 - [ ] **pytest** for the backend
   - `render._atempo_chain` (edge cases: ratio=0.01, ratio=2.0, ratio=0.5)
   - `render._expected_total_duration`
@@ -110,6 +120,8 @@
 ---
 
 ## Done — archive
+
+- **2026-12-26 · Ball Trail beta** — local GPU tracking for whole sources and highlight events, optional table selection, three detectors, reusable tracks, Lime styling, preview and FFmpeg export. The workspace picker lists saved user projects. [Workflow and results](BALL_TRAIL_PLAN.md)
 
 > Full details in [progress.md § 2 Completed features](progress.md#2-completed-features).
 

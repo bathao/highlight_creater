@@ -25,9 +25,9 @@ from fastapi.responses import (
     StreamingResponse,
 )
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
-from . import render
+from . import ball, render
 
 ROOT = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = ROOT / "frontend"
@@ -89,7 +89,7 @@ async def index() -> HTMLResponse:
     html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
     # Cache-bust: append mtime as query string to JS/CSS so browsers
     # always fetch the latest version when files change.
-    for asset in ("app.js", "style.css"):
+    for asset in ("app.js", "ball.js", "style.css"):
         path = FRONTEND_DIR / asset
         if path.is_file():
             v = path.stat().st_mtime_ns  # ns: two edits within 1s still bust
@@ -499,9 +499,76 @@ async def list_outputs() -> JSONResponse:
 
 
 # --------------------------------------------------------------------------
-# Projects: save / load / list / delete
+# Event ball tracking
 # --------------------------------------------------------------------------
+class Trail(BaseModel):
+    key: str = Field(pattern=r"^[0-9a-f]{64}$")
+    enabled: bool = True
+    replay: bool = False
+    color: str = Field(default="#ccff00", pattern=r"^#[0-9a-fA-F]{6}$")
+    width: int = Field(default=7, ge=1, le=12)
+    opacity: int = Field(default=100, ge=10, le=100)
+    ms: int = Field(default=180, ge=50, le=500)
+    outline: bool = True
+    hidden: list[tuple[float, float]] = Field(default_factory=list, max_length=128)
+
+    @model_validator(mode="before")
+    @classmethod
+    def preserve_legacy_style(cls, data):
+        # Previously saved styles always included all four visual settings.
+        if isinstance(data, dict) and "outline" not in data and {"color", "width", "ms", "opacity"} <= data.keys():
+            return {**data, "outline": False}
+        return data
+
+
+class TrackRequest(BaseModel):
+    video: str
+    start: float = Field(ge=0, allow_inf_nan=False)
+    end: float = Field(gt=0, allow_inf_nan=False)
+    mode: str = Field(default="auto", pattern="^(auto|full|manual)$")
+    detector: str = Field(default="balltrack", pattern="^(balltrack|blurball|tracknetv3)$")
+    region: Optional[tuple[float, float, float, float]] = None
+    force: bool = False
+
+
+@app.post("/api/ball/track")
+def start_tracking(req: TrackRequest):
+    source = _safe_source_path(req.video)
+    duration = render.probe_video(source)["duration"]
+    if req.start >= req.end or req.start >= duration or req.end > duration + .1:
+        raise HTTPException(400, "Select an event within the source video.")
+    if req.mode == "manual":
+        if not req.region:
+            raise HTTPException(400, "Select the playing area first.")
+        x, y, r, b = req.region
+        if not (0 <= x < r <= 1 and 0 <= y < b <= 1 and r-x >= .05 and b-y >= .05):
+            raise HTTPException(400, "Draw a larger playing area within the frame.")
+    else:
+        req.region = None
+    if not ball.LOCK.acquire(blocking=False):
+        raise HTTPException(409, "Another event is already being tracked.")
+    job = render.RenderJob(uuid.uuid4().hex[:12], source, [], 1, 0, "", "", "")
+    try:
+        render.register_job(job)
+        threading.Thread(target=ball.run, args=(job, req.start, req.end, req.mode, req.force, req.region, req.detector),
+                         daemon=True).start()
+    except Exception:
+        ball.LOCK.release()
+        raise
+    return {"job_id": job.job_id}
+
+
+@app.get("/api/ball/track/{key}")
+def get_track(key: str):
+    try:
+        return ball.load(key)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+# Projects: save / load / list / delete
 class ProjectClip(BaseModel):
+    trail: Optional[Trail] = None
     start: float
     end: float
     slowmo: bool = True
@@ -522,6 +589,7 @@ class ProjectPayload(BaseModel):
     slow_percent: int = 50
     video: str = ""
     clips: List[ProjectClip] = []
+    source_trails: dict[str, Trail] = Field(default_factory=dict)
     # Stored as-is in the frontend's own shape (camelCase keys) — the project
     # file is a round-trip container, not a render request, so no validation.
     texts: List[dict] = []
@@ -620,6 +688,7 @@ class ColorModel(BaseModel):
 
 
 class ClipModel(BaseModel):
+    trail: Optional[Trail] = None
     start: float = Field(ge=0)
     end: float = Field(gt=0)
     slowmo: bool = True
@@ -671,6 +740,7 @@ class RenderRequest(BaseModel):
 
 
 class ExportClipRequest(BaseModel):
+    trail: Optional[Trail] = None
     video: str
     start: float = Field(ge=0)
     end: float = Field(gt=0)
@@ -694,6 +764,7 @@ async def export_clip(req: ExportClipRequest) -> JSONResponse:
     video_path = _safe_source_path(req.video)
 
     clip = render.Clip(start=req.start, end=req.end, slowmo=req.include_slowmo,
+                       trail=req.trail.model_dump() if req.trail else None,
                        video_path=video_path, brightness=req.brightness,
                        color=req.color.model_dump() if req.color else None,
                        crop=req.crop.model_dump() if req.crop else None)
@@ -727,6 +798,7 @@ class ExportSourceRequest(BaseModel):
     """Export the source video — whole, or only the part From -> To — with its
     per-source look burned in."""
     video: str
+    trail: Optional[Trail] = None
     out_height: int = Field(ge=0, le=2160, default=0)  # 0 = native source height
     brightness: float = Field(ge=-50, le=50, default=0)  # per-source brightness (%)
     color: Optional[ColorModel] = None  # derived look; None = derive from brightness
@@ -778,6 +850,8 @@ async def export_source(req: ExportSourceRequest) -> JSONResponse:
                        if is_part else f"{stem}_full")
 
     clip = render.Clip(start=start, end=end, slowmo=False,
+                       trail=req.trail.model_dump() if req.trail else None,
+                       trail_span=(0.0, duration),
                        video_path=video_path, brightness=req.brightness,
                        color=req.color.model_dump() if req.color else None,
                        crop=req.crop.model_dump() if req.crop else None)
@@ -827,6 +901,7 @@ async def start_render(req: RenderRequest) -> JSONResponse:
             raise HTTPException(400, f"Invalid clip {c.start}-{c.end}")
         src = resolve(c.video or req.video)
         clips.append(render.Clip(start=c.start, end=c.end, slowmo=c.slowmo,
+                                 trail=c.trail.model_dump() if c.trail else None,
                                  video_path=src, brightness=c.brightness,
                                  color=c.color.model_dump() if c.color else None,
                                  crop=c.crop.model_dump() if c.crop else None))
@@ -904,6 +979,7 @@ def _job_payload(job: render.RenderJob) -> dict:
         "stage": job.stage,
         "message": job.message,
         "output_file": job.output_file,
+        "track_id": job.track_id,
         "error": job.error,
     }
 

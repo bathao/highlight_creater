@@ -1,5 +1,25 @@
 # Highlight Creator — Project Status
 
+## Current status · 2026-12-26 · Ball Trail beta
+
+Local ball tracking is available for full sources and individual highlight events. The app still works without the optional AI environment. See [Ball Trail setup, controls and benchmarks](BALL_TRAIL_PLAN.md) and [open tasks](TODO.md).
+
+### What works
+
+- **Track ball · Full source** analyzes the whole video without requiring events. Source preview, **Export full source** and **Export selected part** share one track. Changing From / To reuses the analysis and starts the trail at the new cut.
+- **Track ball** on an event controls that event's preview, replay and exports independently. Changing its start or end invalidates the event track. Users can hide incorrect sections, restore them or restrict the trail to slow-motion replay.
+- **BallTrack** is the default detector. BlurBall and TrackNetV3 are optional. Local Qwen3-VL 8B via Ollama can identify the main table. Full-frame and manually selected regions work without Ollama.
+- **Lime** sets the color to `#CCFF00`, width to 7 px at 1080p, opacity to 100% and tail length to 180 ms. **Dark edge** adds 1.5 px on each side at 1080p. New tracks use these settings. Existing tracks retain their styles until edited.
+- **Save / Load** lists user workspaces from `workspace/projects/`. The **Track ball** panel holds model and appearance controls. Demo JSON files live in `workspace/ball/demos/` and example exports in `workspace/ball/showcase/` on the development machine. The models, local environment, videos, project files and tracking cache stay outside Git.
+
+### Verification and limits
+
+- All 17 tests passed in `.venv-ball`, including CUDA window timing, legacy track keys, trimmed exports and outline rendering. Local browser and export checks also covered cancellation, project reload, switching sources, crop, fullscreen, replay and 720p/1080p/1440p output.
+- On the RTX 5060 Ti 16 GB, full-frame BallTrack processed 30 s of DJI footage in 35.1 s and 45 s in 50.8 s. Those measurements exclude export time. There is no fixed 30 s limit.
+- The 21 manually checked frames are a small localization sample. Nearby games, occlusions and camera changes can still cause tracking errors. The two BlurBall mirrors matched each other. The original university download was unavailable for verification.
+
+## Earlier releases
+
 > Updated: 2026-11-02 (**launcher: open the app in Google Chrome** — after a Windows update the user's default browser for http/https/.html had silently become Edge: Windows 11 now reads the default from `UrlAssociations\<proto>\UserChoiceLatest\ProgId` (= `MSEdgeHTM`), while the older `UserChoice` key still said `ChromeHTML`; changing it via Settings → Default apps did not take on this build (26300). `start.bat` used `start "" http://...` (= the Windows default), so it now calls a new `:open_browser` subroutine that launches `chrome.exe` from Program Files / Program Files (x86) / LocalAppData and falls back to the default browser when Chrome is not installed. Dry-run verified (resolves to `C:\Program Files\Google\Chrome\Application\chrome.exe`). Other links on the PC still follow the Windows default.)
 > Previous: 2026-10-29 (v1.15 — **Export source: From / To** — the ⤓ Export source block in Setup can now export only a part of the source video (cut the first minutes and/or the tail) instead of the whole of it. Plan agreed with the user first: no draggable timeline handles, not stored in project files, keys `[` / `]`. Two fields **From** / **To** (type m:ss, h:mm:ss or seconds; empty = start / end of the video) plus **⇤ / ⇥ Playhead** buttons and the **`[` / `]`** keys (I/O stay reserved for events) set the part per source video — `sourceTrim[path] = {start, end|null}`, sparse like crop, persisted to `localStorage`, cleared by New project, deliberately NOT in project files (an export setting, not part of the highlight project). The raw-source timeline dims the parts that will be cut (amber edge at From / To; display only — click/drag still seeks; hidden in Preview output, travels into fullscreen with the timeline). The button switches between "Export full source" and "Export selected part", the readout shows `from → to (kept of total)`, ↺ Whole video clears the part. Validation: at least 0.5 s kept, To past the end = to the end, invalid input is refused with an inline note and the field reverts; locked during Preview output (the player hops between sources there). From taken from the playhead is floored to the millisecond so the frame shown is included. Backend: `ExportSourceRequest` gained optional `start` / `end`, clamped to the probed duration (< 0.5 s → 400); a part is named `<stem>_part_<from>-<to>_<ts>.mp4` (e.g. `_part_2m30s-17m40s_`, whole seconds rounded half-up like the UI), the whole video keeps `_full`. Same single-clip pipeline (input `-ss`/`-to` + re-encode), so the look/crop/resolution are identical and the cut is frame-exact, not snapped to keyframes. **Fixed on the way:** the Source video, ✂ Crop and ⤓ Export source blocks were `<label>` elements, and a label forwards a click on any of its text to its first control — clicking the Export source hint or readout **started an export**, the Crop hint opened the crop editor, the Source-video hint opened the file dialog (verified headless: 1 click each); they are now `.field` divs styled like the labels. Verified: 20/20 backend E2E checks through the live server (validation 400/422, part 5.0 → 12.5 s = 7.500 s with audio, first/last frame = source frames 150/374 by PSNR, `_full` unchanged, To past the end clamps, cropped size, clean cancel, temp clean) + brightness burned into a part (dark clip, mean luma 59.6 → 100.1; a first attempt on the saturated testsrc2 pattern could not show it — primaries are already at 255) + 37/37 headless UI checks (no-source state, label-click fix, playhead buttons, `[`/`]`, typed values, refusals, Esc, per source, reload, preview lock, fullscreen, export payload + result name, Whole video, New project) + a 6-s part of the real DJI HEVC source (`DJI_20260611151455_0003_D.MP4`, 2688×1512) at 720p: done in 1.6 s, 6.022 s with audio, first frame = the first source frame at/after From (pts 300.0164 s via `-copyts`, best PSNR 40.2 dB). All test outputs deleted (the user's 6 files in `workspace/output/` untouched). Committed as `dcb83a9` on `master` (code + docs in one commit, on top of `9b59a39`); pushed to GitHub 2026-10-29)
 > Previous: 2026-10-25 (v1.14 — **timeline hover thumbnails** (YouTube-style): hovering the raw-source timeline shows a 192×108 frame of that moment above the time tooltip. **Feasibility first** (the user asked): measured on the real DJI source in `workspace/raw` (2688×1512 HEVC, 14 m 39 s, keyframe every 0.5 s) — a hidden `<video>` seeking to random times in Edge: median 28 ms, p90 39 ms, max 87 ms; ffmpeg single frame 260 ms (CUDA) / 380 ms (CPU); a full storyboard sprite (keyframes only, 1 thumb / 5 s, CUDA) 11.2 s for 176 thumbs / 760 KB. So the **client-side** route (hidden decoder + canvas, no backend, no wait after picking a source) was chosen over on-demand server frames (too laggy) and a sprite pipeline (more code, a delay per source) — same pattern as the v1.11 offscreen brightness analyser. Implementation: `thumbRequest(t)` from `timelineHoverFromEvent`; one hidden decoder loaded lazily on the first hover with the player's byte-range URL, seeks coalesced (latest hover wins, one in flight, 1.5 s watchdog), `seeked` → `drawImage` of the source's **crop region** letterboxed into the canvas, which carries the player's `url(#colorFx)` filter → WYSIWYG brightness + crop. The tooltip is clamped inside the bar (it is ~200 px wide now). Released on source clear/switch, reloaded on the next hover. **Not on the Preview-output timeline — by the user's decision** (the raw bar is `pv-disabled` then, so no requests are made). Verified: 13/13 headless checks (lazy load, frame at the hovered time, content changes with time, 30-point sweep settles on the last position, clamping at both ends, filter follows brightness, crop region shown, preview mode requests nothing, source switch/clear release the decoder) + on the real DJI HEVC file in Edge through the app's own hover path: median 21 ms, max 87 ms over 12 random hovers (first frame 17 ms). Committed together with v1.14.1 as `872eb85` on `master` (on top of `969d98c`); pushed to GitHub 2026-10-25 together with v1.13 (`92d733d..ca391c0`). **Same day, v1.14.1 — auto-mute at speed ≠ 1×** (user request: sped-up / slowed-down audio sounds awful): `updateVolumeControl()` now sets `player.muted = speedMuteActive()` and runs on every `ratechange`, so the preview is silent whenever the playback rate is not 1 — the speed select, the slow-mo segments of Preview output (the render puts music there anyway) — and sound comes back at the slider's own level the moment the rate is 1× again (the slider value is never touched; the 🔊 button shows 🔇 in amber with a title explaining why). Found and fixed on the way: `load()` resets `playbackRate` to `defaultPlaybackRate`, so switching source while at 2× silently dropped the player back to 1× while the select still said 2× — both the select handler and `selectVideo` now set `defaultPlaybackRate` too. 11/11 headless checks (2×/0.5×/1× round trip, slider untouched, manual mute still independent, preview real vs slow segment, preview exit, source switch keeps 2× and the mute). Committed `872eb85`)
@@ -37,12 +57,17 @@
 highlight_creator/
 ├── backend/
 │   ├── main.py        # FastAPI app — routes, SSE progress, project CRUD, file picker/browser
+│   ├── ball.py        # Local tracking jobs, cache validation and ASS trail overlays
 │   └── render.py      # ffmpeg pipeline: probe → intro → real/slow → concat
 ├── frontend/
 │   ├── index.html     # 4 cards: Setup · Player · Highlight Events · Render
 │   ├── app.js         # State, capture (I/O), timeline, projects, SSE, undo, file browser
+│   ├── ball.js        # Source and event trail editor and Canvas preview
 │   └── style.css      # Dark theme, responsive 3-column grid
+├── tracking/          # Optional GPU worker, model loaders, trajectory filter and benchmarks
+├── tests/             # Ball Trail regression tests
 ├── workspace/
+│   ├── ball/          # Local models, cached tracks, demo fixtures and example renders
 │   ├── raw/           # Optional source location (sources can now live anywhere on disk)
 │   ├── output/        # Rendered highlight files
 │   ├── projects/      # Saved projects (JSON)
@@ -51,6 +76,8 @@ highlight_creator/
 │   ├── slow_motion.mp3  # Background music for every slow-motion segment (auto-loop)
 │   └── library/         # Background-music library for the final output (user-droppable mp3/m4a/wav) + CREDITS.md
 ├── requirements.txt   # fastapi, uvicorn, pillow, jinja2, python-multipart
+├── setup-ball.bat     # Optional Python 3.12 CUDA environment and BallTrack weights
+├── setup-detectors.bat # Optional BlurBall and TrackNetV3 models
 └── start.bat          # 1-click launcher: venv → deps → uvicorn :8770
 ```
 
@@ -61,6 +88,7 @@ highlight_creator/
 ## 2. Completed features
 
 ### Backend
+- [x] **Ball Trail** — start a cancellable tracking job with `POST /api/ball/track` and retrieve coordinates with `GET /api/ball/track/{key}`. FFmpeg applies the same coordinates after crop and scale, with timing adjusted for replay.
 - [x] **Export source From / To** (v1.15) — `ExportSourceRequest.start` / `.end` (optional seconds on the source): `export_source` clamps them to the probed duration, refuses a part shorter than `MIN_PART_SECONDS` (0.5 s) with 400, names a part `<stem>_part_<from>-<to>_<ts>.mp4` via `_time_label` (`2m30s`, `1h02m05s`; whole seconds rounded half-up) and keeps `<stem>_full` when the range covers the whole video. One real-speed `Clip(start → end)` through `render.run_job` — input `-ss`/`-to` + re-encode = frame-exact cut with the same look ([backend/main.py](backend/main.py) `export_source`)
 - [x] **Export full source** (v1.13) — `POST /api/export-source` (`ExportSourceRequest`: video, out_height, brightness, color, crop) probes the source duration and runs `render.run_job` with one real-speed `Clip(0 → duration)`, no intro, `output_basename=<stem>_full` → `workspace/output/<stem>_full_<ts>.mp4`. Same colour chain + crop + downscale as every other export ([backend/main.py](backend/main.py) `export_source`)
 - [x] FastAPI app with static mount for frontend + mtime-based cache-bust ([backend/main.py:51-64](backend/main.py#L51-L64))
@@ -101,6 +129,7 @@ highlight_creator/
 - [x] **Music library API** (v1.6) — `GET /api/music` lists `sounds/library/` (file, prettified display name, duration via ffprobe, size); `sounds/library` mounted at `/music-files` (static) for in-browser audition. `_safe_music_path` sandboxes the chosen track (no traversal); `_prettify_music_name` strips uploader prefixes / long numeric ids / "instrumental" filler and title-cases. `RenderRequest.music` (`MusicModel`) validated + mapped to `MusicTrack` ([backend/main.py](backend/main.py))
 
 ### Frontend
+- [x] **Ball Trail** — full-source and per-event controls, detector and region selection, playback overlay, style editing, hidden intervals, progress and cancellation.
 - [x] Responsive 3-column layout (Setup · Player+Events · Render) ([frontend/style.css:56-75](frontend/style.css#L56-L75))
 - [x] **English UI** — every title, button, placeholder, hint, dynamic status/summary text, and alert/confirm unified to English (v1.2)
 - [x] **Preview output** (v1.3) — "Preview output" toggle plays the assembled highlight in render order: each event's real-speed segment + slow-mo replay (when on), switching the player to each event's source (multi-source aware) and skipping the dead-time between events. Subtle accent transport bar (pulsing dot, ⏮/Play/⏭, "Event N/M · Real|Slow-mo" chip, output-position/total readout, ✕ / Esc exit); intro card excluded (no live source). Pure playback aid — never mutates clips/project; auto-exits on any structural edit ([frontend/app.js:788-1000](frontend/app.js#L788-L1000))
@@ -150,6 +179,7 @@ highlight_creator/
 - [x] **Auto-persist `texts`** to localStorage + project payload (additive/backward-compatible — old states/projects without `texts` load as none) ([frontend/app.js](frontend/app.js))
 
 ### DevOps / Launcher
+- [x] Limit Uvicorn reloads to `backend/`. Each tracking job starts a separate worker so changes to tracking scripts take effect on the next job.
 - [x] `start.bat` 1-click: auto-create venv, install deps, check ffmpeg, free port :8770, open the app in Google Chrome (`:open_browser`, falls back to the Windows default browser when Chrome is missing — 2026-11-02) ([start.bat](start.bat))
 - [x] Auto-restart loop (max 50) + clear cache between restarts ([start.bat:89-120](start.bat#L89-L120))
 
@@ -160,7 +190,7 @@ highlight_creator/
 ### Missing
 - [ ] **`start` shell script** for Linux/macOS — the `start` file is empty (only `start.bat` exists)
 - [ ] **README / install guide** — no official README yet
-- [ ] **Tests** — no unit/integration tests
+- [ ] **Broader test coverage** — extend the Ball Trail suite to general rendering, path validation and automated browser workflows.
 - [ ] **Job history** — closing the tab loses everything; old jobs aren't viewable (`GET /api/outputs` exists, not wired)
 - [x] ~~**Background music on the output**~~ — DONE v1.6: royalty-free library + music strip in Preview (live audition), music/original volume, fade in/out, loop-to-fill, auto-ducking. NOTE: applies to the main render only, **not** the per-event Export / Export + Replay; one global track (no per-section music / multi-track yet); upload-your-own deferred
 - [ ] **Audio post-processing** — no loudness normalize / fade between *segments* (music fade in/out exists; per-segment crossfade does not)
@@ -225,6 +255,10 @@ start.bat
 ```
 
 Open http://127.0.0.1:8770, click **Choose source video…** to pick footage from any drive/folder, mark in/out (keys **I**/**O**), then click **Export highlight video**.
+
+For optional local tracking on Windows, install `uv`, a CUDA-compatible NVIDIA driver and FFmpeg with the `ass` filter. Run `setup-ball.bat` once, then `setup-detectors.bat` for the two extra detectors if desired. Main-table detection uses `ollama pull qwen3-vl:8b`. Select **Track ball · Full source** for a video without highlights.
+
+Run `.venv-ball\Scripts\python.exe -m unittest discover -s tests -v` to include detector checks. A plain Python environment can run `python -m unittest discover -s tests -v` and skips tests that require unavailable dependencies or CUDA.
 
 ### v1.15 Export source From / To — manual test checklist (⏳ pending — not formally walked through yet; committed + pushed 2026-10-29 as `dcb83a9`)
 First: **hard-refresh the browser** (Ctrl+Shift+R) so the new frontend loads.

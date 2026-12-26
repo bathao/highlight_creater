@@ -195,6 +195,7 @@ let cropEditing = false; // crop editor open (player shows the full frame)
 // Only the Export source button uses it -- events and the main render keep
 // their own times. Persisted to localStorage (not to project files).
 let sourceTrim = {};
+let sourceTrails = {};   // source path -> full-length trail settings, independent of highlights
 
 // Text overlays burned onto the final video. Each: {id,text,font,sizePct,
 // color,x,y,start,end,shadow}. x/y are the text CENTRE as a fraction of the
@@ -272,6 +273,7 @@ function saveState() {
       sourceStats,
       sourceCrop,
       sourceTrim,
+      sourceTrails,
       playerVolume,
     }));
   } catch (e) { /* ignore */ }
@@ -312,6 +314,7 @@ function loadState() {
     sourceStats = normalizeStatsMap(s.sourceStats);
     brightnessAuto = s.brightnessAuto === true;
     sourceMode = normalizeModeMap(s.sourceMode);
+    sourceTrails = s.sourceTrails || {};
     if (typeof s.playerVolume === "number") playerVolume = Math.max(0, Math.min(1, s.playerVolume));
     if (s.sourceCrop && typeof s.sourceCrop === "object") {
       sourceCrop = {};
@@ -933,6 +936,7 @@ function updateCropControl() {
 // selected part" and the readout shows the kept range.
 function updateExportSourceControl() {
   if (!els.exportSourceBtn) return;
+  window.ballTrail?.syncSource();
   renderTrimFields();
   renderTimelineTrim();
   const trim = currentVideo ? getTrim(currentVideo) : null;
@@ -946,7 +950,8 @@ function updateExportSourceControl() {
   if (!currentVideo) { els.exportSourceInfo.textContent = "—"; return; }
   const dur = sourceDuration(currentVideo);
   const b = getBrightness(currentVideo);
-  const look = [b ? `brightness ${b > 0 ? "+" : ""}${b}%` : "", getCrop(currentVideo) ? "crop" : ""]
+  const look = [b ? `brightness ${b > 0 ? "+" : ""}${b}%` : "", getCrop(currentVideo) ? "crop" : "",
+                sourceTrails[currentVideo]?.enabled ? "ball trail" : ""]
     .filter(Boolean).join(" + ") || "no adjustments";
   let span = dur > 0 ? fmtClock(dur) : "";
   if (trim) {
@@ -1127,6 +1132,7 @@ function onSourceReady(fn) {
 
 async function selectVideo(path) {
   cancelSourceReady();
+  if (_singleClipWatcher) clearSingleClipPreview();
   // A crop draft belongs to the source it was opened on — switching sources
   // (event preview, project load, ...) closes the editor without committing.
   if (cropEditing && path !== currentVideo) exitCropMode(false);
@@ -1735,6 +1741,7 @@ function reorderClips(draggedId, targetId, before) {
 }
 
 function renderClipsTable() {
+  window.ballTrail?.refresh();
   els.clipCount.textContent = clips.length;
   if (!clips.length) {
     els.clipsBody.innerHTML = `<tr class="empty"><td colspan="7">No events yet. Click <b>Highlight start/end</b> to mark one.</td></tr>`;
@@ -1763,6 +1770,8 @@ function renderClipsTable() {
         <button data-act="down" data-id="${c.id}" title="Move down">↓</button>
         <button data-act="del" data-id="${c.id}" class="del" title="Delete">✕</button>
         <span class="actions-sep"></span>
+        <button data-act="trail" data-id="${c.id}" class="trail-btn${c.trail?.enabled ? ' tracked' : ''}"
+                title="Track the ball or edit its trail">${c.trail ? '● Trail' : 'Track ball'}</button>
         <button data-act="export" data-id="${c.id}" class="btn-exp real"
                 title="Export this event (separate file, real-speed only)">Export</button>
         <button data-act="exportSlow" data-id="${c.id}" class="btn-exp slow"
@@ -1785,6 +1794,7 @@ els.clipsBody.addEventListener("click", (e) => {
     case "up":          moveClip(id, -1); break;
     case "down":        moveClip(id, +1); break;
     case "preview":     previewClip(clip); break;
+    case "trail":       window.ballTrail.open(clip); break;
     case "export":      exportSingleClip(clip, false); break;
     case "exportSlow":  exportSingleClip(clip, true); break;
   }
@@ -1819,6 +1829,7 @@ els.clipsBody.addEventListener("change", (e) => {
   if (v === clip[field]) return;  // no change -> no undo entry
   pushClipUndo();
   clip[field] = v;
+  delete clip.trail;
   if (clip.end <= clip.start) clip.end = clip.start + 0.5;
   renderClipsTable();
   saveState();
@@ -1908,6 +1919,7 @@ function clearSingleClipPreview() {
   }
 }
 function previewClip(clip) {
+  window.ballTrail?.select(clip);
   if (pvMode) pvExit();        // single-clip preview takes over from output preview
   clearSingleClipPreview();
   // If this clip belongs to a different source than the one loaded, switch the
@@ -1921,7 +1933,10 @@ function previewClip(clip) {
 }
 function _playClipRange(clip) {
   els.player.currentTime = clip.start;
-  els.player.play();
+  els.player.play().catch(err => {
+    // A quick pause or change of source can interrupt a pending play request.
+    if (err.name !== "AbortError") flashTopMessage("Preview failed: " + err.message);
+  });
   const stopAt = clip.end;
   const watcher = () => {
     if ((els.player.currentTime || 0) >= stopAt) {
@@ -1988,7 +2003,7 @@ function pvClearWatch() {
   if (pvWatchdog) { clearTimeout(pvWatchdog); pvWatchdog = null; }
 }
 
-function pvEnter() {
+function pvEnter(fromReplay = null) {
   if (!clips.length) { flashTopMessage("Add highlight events to preview"); return; }
   if (!clips.every(c => c.video)) { flashTopMessage("Some events have no source video"); return; }
   clearSingleClipPreview();
@@ -2005,7 +2020,8 @@ function pvEnter() {
   renderTextList();                            // (re)draw editor + overlays now visible
   const intro = parseFloat(els.introSeconds.value || "0");
   flashTopMessage(`Preview output — ${pvPlan.length} segment(s)${intro ? `, intro ${intro}s not shown` : ""}`);
-  pvStartSegment(0, true);
+  const start = fromReplay && pvPlan.findIndex(s => s.kind === "slow" && clips[s.clipIdx] === fromReplay);
+  pvStartSegment(start > 0 ? start : 0, true);
 }
 
 function pvExit() {
@@ -3077,12 +3093,12 @@ function refreshRenderSummary() {
   const sources = sourceList();
   const allHaveSource = clips.length > 0 && clips.every(c => c.video);
   const ok = allHaveSource;
-  els.renderBtn.disabled = !ok;
+  els.renderBtn.disabled = renderBusy || !ok;
   if (els.previewOutputBtn) els.previewOutputBtn.disabled = !ok;
 
   if (!clips.length) {
     els.renderSummary.innerHTML = currentVideo
-      ? `Ready — add highlight events to enable export.`
+      ? `Use Export source for this video, or add events to render highlights.`
       : `Pick a source video to begin.`;
     return;
   }
@@ -3121,10 +3137,11 @@ function currentProjectPayload(name) {
     intro_seconds: parseFloat(els.introSeconds.value || "4"),
     slow_percent: parseInt(els.slowSlider.value, 10),
     video: currentVideo || (clips[0] && clips[0].video) || "",
-    clips: clips.map(c => ({ start: c.start, end: c.end, slowmo: c.slowmo !== false, video: c.video || "", brightness: getBrightness(c.video), color: getColorParams(c.video), crop: getCrop(c.video) })),
+    clips: clips.map(c => ({ start: c.start, end: c.end, trail: c.trail, slowmo: c.slowmo !== false, video: c.video || "", brightness: getBrightness(c.video), color: getColorParams(c.video), crop: getCrop(c.video) })),
     brightness_all: brightnessAll,
     brightness_auto: brightnessAuto,
     source_modes: { ...sourceMode },
+    source_trails: sourceTrails,
     source_stats: { ...sourceStats },
     texts: texts.map(t => ({
       text: t.text, font: t.font, bold: !!t.bold, italic: !!t.italic,
@@ -3149,6 +3166,7 @@ function applyProjectPayload(p) {
     id: nextClipId++,
     start: c.start,
     end: c.end,
+    trail: c.trail,
     slowmo: c.slowmo !== false,
     // Migration: old projects stored clips without `video` (single-source) -> backfill.
     video: c.video || p.video || "",
@@ -3168,6 +3186,7 @@ function applyProjectPayload(p) {
   sourceStats = normalizeStatsMap(p.source_stats);
   brightnessAuto = p.brightness_auto === true && brightnessAll === null;
   sourceMode = normalizeModeMap(p.source_modes);
+  sourceTrails = p.source_trails || {};
   if (brightnessAuto) ensureAllAutoLevels();
   // Text overlays (old projects without `texts` -> none).
   texts = (p.texts || []).map(normalizeText);
@@ -3276,6 +3295,7 @@ function newProject() {
   brightnessAll = null;
   brightnessAuto = false;
   sourceMode = {};
+  sourceTrails = {};
   sourceStats = {};
   sourceCrop = {};
   sourceTrim = {};
@@ -3388,6 +3408,7 @@ async function exportSingleClip(clip, includeSlowmo) {
       start: clip.start,
       end: clip.end,
       include_slowmo: !!includeSlowmo,
+      trail: clip.trail,
       slow_percent: parseInt(els.slowSlider.value, 10),
       label: `clip${idx}`,
       out_height: outHeight || 0,
@@ -3429,7 +3450,8 @@ async function exportFullSource() {
   els.progressFill.style.background = "";
   els.progressPct.textContent = "0%";
   const b = getBrightness(video);
-  const look = [b ? `brightness ${b > 0 ? "+" : ""}${b}%` : "", getCrop(video) ? "crop" : ""]
+  const look = [b ? `brightness ${b > 0 ? "+" : ""}${b}%` : "", getCrop(video) ? "crop" : "",
+                sourceTrails[video]?.enabled ? "ball trail" : ""]
     .filter(Boolean).join(" + ");
   const trim = getTrim(video);   // null = the whole video
   const what = trim
@@ -3446,6 +3468,7 @@ async function exportFullSource() {
       brightness: b,
       color: getColorParams(video),
       crop: getCrop(video),
+      trail: sourceTrails[video],
       start: trim ? trim.start : null,   // seconds on the source; null = from the start
       end: trim ? trim.end : null,       // null = to the end
     };
@@ -3497,7 +3520,7 @@ async function startRender() {
   try {
     const body = {
       video: currentVideo || (clips[0] && clips[0].video) || "",
-      clips: clips.map(c => ({ start: c.start, end: c.end, slowmo: c.slowmo !== false, video: c.video, brightness: getBrightness(c.video), color: getColorParams(c.video), crop: getCrop(c.video) })),
+      clips: clips.map(c => ({ start: c.start, end: c.end, trail: c.trail, slowmo: c.slowmo !== false, video: c.video, brightness: getBrightness(c.video), color: getColorParams(c.video), crop: getCrop(c.video) })),
       slow_percent: parseInt(els.slowSlider.value, 10),
       intro_seconds: parseFloat(els.introSeconds.value || "0"),
       tournament: els.tournament.value,
@@ -3578,10 +3601,11 @@ async function resolveJobAfterStreamLoss(jobId) {
 
 function showResult(filename) {
   renderBusy = false;
+  currentJobId = null;
   els.progressBox.classList.add("hidden");
   els.resultBox.classList.remove("hidden");
   els.resultFilename.textContent = filename;
-  els.renderBtn.disabled = false;
+  refreshRenderSummary();
 }
 
 async function openOutputFolder() {
@@ -3595,10 +3619,11 @@ async function openOutputFolder() {
 
 function showRenderError(msg) {
   renderBusy = false;
+  currentJobId = null;
   els.progressStage.textContent = "❌ Error";
   els.progressMsg.textContent = msg;
   els.progressFill.style.background = "linear-gradient(90deg, #d83a3a 0%, #ff7a4a 100%)";
-  els.renderBtn.disabled = false;
+  refreshRenderSummary();
   els.cancelBtn.disabled = false;
 }
 
@@ -3609,7 +3634,7 @@ function showRenderCancelled() {
   els.progressBox.classList.add("hidden");
   els.progressFill.style.background = "";
   els.progressFill.style.width = "0%";
-  els.renderBtn.disabled = false;
+  refreshRenderSummary();
   els.cancelBtn.disabled = false;
   currentJobId = null;
   flashTopMessage("Export cancelled.");

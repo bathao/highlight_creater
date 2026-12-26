@@ -793,7 +793,7 @@ input[type="range"] {
 .clips-table col.col-src    { width: 56px; }
 .clips-table col.col-time   { width: 130px; }
 .clips-table col.col-dur    { width: 70px; }
-.clips-table col.col-act    { width: 380px; }
+.clips-table col.col-act    { width: 452px; }
 .clips-table td.cell-check { text-align: center; padding: 8px 0; }
 .clips-table th:first-child { text-align: center; }
 .clips-table input[type="checkbox"] {
@@ -911,6 +911,41 @@ input[type="range"] {
   border-color: #f59e0b;
   color: #fff;
 }
+#ballCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.clips-table .actions button.trail-btn { width: auto; padding: 5px 9px; font-size: 11.5px; color: #6bdccc; border-color: #28665f; }
+.clips-table .actions button.tracked { background: #103936; }
+.source-trail-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+#trackSourceBtn { color: #7ae5d6; border-color: #28665f; }
+#trackSourceBtn.tracked { color: #ffe095; border-color: #8e793c; }
+#sourceTrailInfo { font-size: 12px; color: #b8c8da; }
+#trailPanel { margin: 8px 0 14px; padding: 14px; background: #101a2e; border: 1px solid #344562; border-radius: 10px; }
+#trailPanel [hidden] { display: none; }
+#trailPanel .btn, #trailPanel select { padding: 6px 10px; font-size: 12px; }
+#trailPanel select { width: auto; max-width: 100%; }
+#trailTitle { font-size: 14px; color: #ffe095; }
+#trailClose { margin-left: auto; }
+#trailPanel #trailAnalyze { color: #061e22; background: #67d7c6; border-color: transparent; font-weight: 650; }
+#trailPanel .trail-row, #trailControls, #trailControls label {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+}
+#trailPanel .trail-row + .trail-row { margin-top: 10px; }
+#trailStatus, #trailReview small { color: #b8c8da; font-size: 12px; }
+#trailProgress { accent-color: #67d7c6; }
+#trailControls { border: 0; padding: 12px 0 0; gap: 14px; min-width: 0; margin: 0; }
+#trailControls label { gap: 6px; font-size: 12px; margin: 0; color: #d1daea; }
+#trailControls input { width: auto; accent-color: #ccff00; margin: 0; }
+#trailLime { color: #ccff00; border-color: #60782e; }
+#trailLime::before { content: ""; display: inline-block; background: currentColor; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+#trailControls input[type=range] { width: 78px; }
+#trailControls input[type=color] { width: 32px; padding: 1px; height: 24px; cursor: pointer; }
+#trailControls output { font-variant-numeric: tabular-nums; min-width: 36px; }
+#trailStrip { width: 100%; display: block; cursor: crosshair; margin: 12px 0 6px; border-radius: 4px; touch-action: none; }
+#trailRestore { margin-left: 8px; }
+#trailDialog { margin: auto; border: 1px solid #344562; border-radius: 14px; background: #101a2e; color: #fff; padding: 18px; }
+#trailDialog::backdrop { background: #050b1bc9; }
+#trailDialog p { color: #b8c8da; margin: 6px 0; font-size: 13px; }
+#trailImage { display: block; width: min(80vw,960px); max-height: 68vh; touch-action: none; cursor: crosshair; margin: 12px 0; }
+#trailDialog .trail-row { display: flex; align-items: center; gap: 10px; }
 
 /* ===== Render summary / progress / result ====================== */
 .render-summary {

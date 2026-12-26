@@ -85,6 +85,11 @@
           <span id="pickVideoLabel" class="pick-label">Choose source video…</span>
         </button>
         <small class="hint">Pick from any drive/folder — processed in place, no copy into workspace. Switch videos to add events from multiple sources.</small>
+        <div class="source-trail-row">
+          <button id="trackSourceBtn" type="button" class="btn small" disabled
+                  title="Track the ball throughout the source, independent of highlights and From / To">Track ball · Full source</button>
+          <span id="sourceTrailInfo"></span>
+        </div>
       </div>
       <label>☀ Brightness: <span id="brightLabel">0%</span>
         <div class="bright-row">
@@ -162,6 +167,7 @@
 
     <div class="player-wrap" id="playerWrap">
       <video id="player" preload="metadata" playsinline></video>
+      <canvas id="ballCanvas" aria-hidden="true"></canvas>
       <!-- Live, draggable text-overlay layer (WYSIWYG positioning). Each label
            maps to a fraction of this 16:9 box = the final canvas. -->
       <div class="text-overlay-layer" id="textOverlayLayer"></div>
@@ -248,6 +254,56 @@
         <button class="ctrl-btn fs-btn" id="fsBtn" type="button" title="Fullscreen (F)">⛶</button>
       </div>
     </div>
+
+    <section id="trailPanel" hidden aria-label="Ball trail">
+      <div class="trail-row">
+        <strong id="trailTitle">Ball trail</strong>
+        <select id="trailDetector" aria-label="Ball detector">
+          <option value="balltrack">BallTrack</option>
+          <option value="blurball">BlurBall · Beta</option>
+          <option value="tracknetv3">TrackNetV3 · Beta</option>
+        </select>
+        <select id="trailMode" aria-label="Tracking method">
+          <option value="auto">Main table · Qwen3-VL</option>
+          <option value="full">Full frame</option>
+          <option value="manual">Draw playing area</option>
+        </select>
+        <button id="trailArea" class="btn ghost" hidden>Draw area</button>
+        <button class="btn" id="trailAnalyze">Track ball</button>
+        <button class="btn ghost" id="trailPreview">▶ Preview</button>
+        <button class="btn ghost" id="trailClose" aria-label="Close ball trail">✕</button>
+      </div>
+      <div class="trail-row">
+        <progress id="trailProgress" max="100" hidden></progress>
+        <span role="status" id="trailStatus"></span>
+      </div>
+      <fieldset id="trailControls" hidden>
+        <label><input type="checkbox" id="trailEnabled"> Show trail</label>
+        <label id="trailReplayLabel" title="Only visible in Preview output and exports with a slow-motion replay">
+          <input type="checkbox" id="trailReplay"> Replay only</label>
+        <button id="trailLime" type="button" class="btn ghost" title="Apply the default lime color, dark edges, width, tail and opacity">Lime</button>
+        <label>Color <input id="trailColor" type="color" value="#ccff00"></label>
+        <label><input type="checkbox" id="trailOutline" checked> Dark edge</label>
+        <label>Tail <input id="trailMs" type="range" min="50" max="500" step="5" value="180"><output></output></label>
+        <label>Width <input id="trailWidth" type="range" min="1" max="12" value="7"><output></output></label>
+        <label>Opacity <input id="trailOpacity" type="range" min="10" max="100" value="100"><output></output></label>
+      </fieldset>
+      <div id="trailReview" hidden>
+        <canvas id="trailStrip" height="18" width="1000" aria-label="Tracking coverage. Click to seek."></canvas>
+        <small>Gold shows the detected path. Click to seek. Drag to hide a section.</small>
+        <button class="btn ghost" id="trailRestore">Restore hidden sections</button>
+      </div>
+    </section>
+    <dialog id="trailDialog">
+      <strong>Draw the playing area</strong>
+      <p>Drag around the ball’s flight, including both paddles. Leave other tables outside the box.</p>
+      <canvas id="trailImage" width="960" height="540"></canvas>
+      <div class="trail-row">
+        <button class="btn primary" id="trailApply">Use area</button>
+        <button class="btn ghost" id="trailDismiss">Cancel</button>
+        <span role="status" id="trailHelp"></span>
+      </div>
+    </dialog>
 
     <!-- Preview-output transport: visible only while "Preview output" is on.
          Plays the clips in render order (slow-mo replay phases included),
@@ -448,5 +504,6 @@
 </div>
 
 <script src="/static/app.js"></script>
+<script src="/static/ball.js"></script>
 </body>
 </html>

@@ -98,7 +98,7 @@ set "FIRST_RUN=1"
 
     echo.
     echo [RUN #!RESTART_COUNT!] Starting uvicorn on port !PORT! at %TIME% ...
-    python -m uvicorn backend.main:app --host 127.0.0.1 --port !PORT! --reload
+    python -m uvicorn backend.main:app --host 127.0.0.1 --port !PORT! --reload --reload-dir backend
     set "EXIT_CODE=!errorlevel!"
     echo [RUN #!RESTART_COUNT!] Server exited with code !EXIT_CODE! at %TIME%
 
