@@ -2,7 +2,30 @@
 
 **Trạng thái ngày 26/12/2026 · Ball Trail beta.** Đã tích hợp phân tích, xem trước, lưu project và xuất vệt bóng 2D cho toàn bộ nguồn hoặc từng highlight. Video và quỹ đạo được xử lý trên máy. Không giới hạn cố định 30 giây. Phần đầu tài liệu mô tả tính năng hiện tại và kết quả thử nghiệm. Các mục 1–3 ở cuối lưu kế hoạch ban đầu.
 
+## Kế hoạch Ball Speed · 26/12/2026
+
+**Đã triển khai bước 1–4 ở mức thử nghiệm.** Bước 5 còn mở.
+
+1. Dùng lại tọa độ và thời gian gốc trong cache. Người dùng chọn bốn góc mặt bàn theo chu vi, bắt đầu bằng cạnh dài. Lưu riêng từng góc quay, không tự dùng khung bao của Qwen làm kích thước bàn.
+2. Ước tính tốc độ chuyển động trên ảnh theo tỷ lệ ở tâm bàn. Lọc nhiễu trên một cửa sổ ngắn, ngắt phép đo khi mất dấu, ẩn điểm, đổi cảnh hoặc đổi quỹ đạo. Không cần phân loại rally hay cú đánh.
+3. Vẽ bảng hai cột cố định phía trên bên phải. **Current Speed** cập nhật theo thời gian video, hiện dấu gạch khi thiếu dữ liệu. **Fastest Speed** là một kỷ lục duy nhất tính đến khung hình đang xem. Giữ kỷ lục qua các pha, các cảnh và các highlight trong cùng bản dựng. Khi tua, tra lại theo mốc thời gian. Replay dùng thời gian gốc.
+4. Dùng chung kết quả cho preview, xuất FFmpeg, lưu và mở lại project. Thử trên dữ liệu tổng hợp và các video đã track. Không thay đổi mặc định của project cũ.
+5. Sau bản thử nghiệm, đối chiếu với phép đo độc lập, thử nhận diện góc bàn tự động và tái dựng 3D. Một camera không xác định được chính xác vận tốc theo chiều sâu. Không dùng số ước tính như số đo radar.
+
 ## Dùng ngay
+
+### Hiển thị tốc độ
+
+1. Mở **● Ball trail · Full source** hoặc **● Trail** của highlight đã track. Bật **Show ball speed**. Có thể tắt **Show trail** nếu chỉ cần bảng tốc độ. **Replay only** chỉ áp dụng cho vệt.
+2. Chọn khung nhìn rõ bàn bằng thanh trượt. Bấm hai đầu của cùng một **cạnh dài** rồi bấm tiếp hai góc còn lại theo chu vi. Bấm **Use table**. Bấm **Set table corners** để sửa. Với video ghép, chọn cảnh hoặc bấm **Use & next scene**. Dấu ✓ cho biết cảnh đã hiệu chỉnh. **Remove calibration** gỡ hiệu chỉnh của cảnh đang chọn.
+3. Bấm **Preview**. Bảng ở góc phải phía trên hiển thị **Current Speed** màu trắng và **Fastest Speed** màu Lime. Tốc độ tính theo giây của nguồn. Bản phát lại do ứng dụng tạo giữ nguyên tốc độ bóng và kỷ lục. Nếu bản gốc đã làm chậm sẵn, số đo có thể thấp hơn thực tế.
+4. Khi xuất một phần nguồn, kỷ lục tính từ đầu nguồn đến thời điểm đang xem. Khi ghép highlight, kỷ lục tính theo thứ tự bản dựng trên các đoạn đã bật tốc độ. Xuất riêng một highlight chỉ tính trong highlight đó. Kéo trên dải vàng để loại phần track nhầm khỏi cả hai cột. **Save** lưu các góc theo track, không ghi đè cache AI.
+
+**Cách tính và giới hạn.** Dùng tỷ lệ ảnh gần tâm bàn 2,74 × 1,525 m. Khớp chuyển động thẳng trên tối đa 105 ms gần nhất, cần ít nhất bốn điểm trực tiếp trong khoảng từ 45 ms trở lên. Bỏ điểm nội suy, độ tin cậy dưới 0,1, đoạn nhảy bất thường và ước tính trên 160 km/h. Đây là ngưỡng lọc thử nghiệm. Dấu ≈ chỉ tốc độ biểu kiến quy đổi sang km/h. Góc quay ngang cố định phù hợp nhất. Chuyển động theo chiều sâu, camera di chuyển, sai góc bàn hoặc bắt nhầm bóng bàn khác có thể làm sai cả kỷ lục.
+
+Đã thử trên các track HoangGia, QHung và QuocHung. File mẫu cục bộ trong `workspace/ball/showcase/` gồm `14-Ball-Speed_20261226_122918.mp4` và `15-Speed-Replay_20261226_123155.mp4`. Chưa đối chiếu với radar.
+
+### Kiểu vệt bóng
 
 **Mặc định cho vệt mới** là xanh chanh nhạt `#D6FF4D`, rộng 7 px ở 1080p, độ đậm 90% và đuôi 180 ms. Cả bản xem trước và video xuất đều bỏ viền tối, kể cả khi mở project cũ. Các vệt đã lưu giữ màu và độ đậm cũ. Bấm **Lime** để áp dụng mặc định mới cho vệt đang chỉnh mà không cần chạy lại AI.
 
@@ -25,7 +48,7 @@ Vệt nguồn và vệt highlight độc lập. **Preview output**, **Export** t
    - **Full frame** chạy detector trực tiếp, thích hợp khi chỉ có một bàn.
    - **Draw playing area** loại bỏ các điểm ngoài vùng khoanh. Chừa khoảng trống cho bóng bay cao và qua hai đầu bàn. Vùng này độc lập với Crop. Chọn **Re-analyze** sau khi đổi chế độ hoặc vùng chơi.
 3. Bấm **● Trail** để xem lại và chỉnh màu, độ dài đuôi, bề rộng, độ đậm. Dải vàng chỉ các khoảng có quỹ đạo. Bấm để tua, kéo để ẩn đoạn sai, **Restore hidden sections** để khôi phục. **Replay only** cần bật SLO khi xem trước replay. Khi xuất riêng, chọn **Export + Replay** để có replay.
-4. Lưu project. Crop, màu và tốc độ phát lại dùng chung quỹ đạo. Thay mốc đầu/cuối của event cần phân tích lại. Giữ nguyên video nguồn và thư mục `workspace/ball/tracks/` nếu muốn dùng lại cache. Nếu cache mất, chọn **Re-analyze** hoặc bỏ **Show trail**.
+4. Lưu project. Crop, màu và tốc độ phát lại dùng chung quỹ đạo. Thay mốc đầu/cuối của event cần phân tích lại. Giữ nguyên video nguồn và thư mục `workspace/ball/tracks/` nếu muốn dùng lại cache. Nếu cache mất, chọn **Re-analyze** hoặc tắt cả **Show trail** và **Show ball speed**.
 
 ## Cài đặt và bảo trì
 

@@ -287,6 +287,11 @@
         <label>Width <input id="trailWidth" type="range" min="1" max="12" value="7"><output></output></label>
         <label>Opacity <input id="trailOpacity" type="range" min="10" max="100" value="90"><output></output></label>
       </fieldset>
+      <div class="trail-row" id="speedControls" hidden>
+        <label><input type="checkbox" id="showSpeed"> Show ball speed</label>
+        <button id="speedTable" class="btn ghost">Set table corners</button>
+        <small id="speedInfo" role="status"></small>
+      </div>
       <div id="trailReview" hidden>
         <canvas id="trailStrip" height="18" width="1000" aria-label="Tracking coverage. Click to seek."></canvas>
         <small>Gold shows the detected path. Click to seek. Drag to hide a section.</small>
@@ -294,11 +299,21 @@
       </div>
     </section>
     <dialog id="trailDialog">
-      <strong>Draw the playing area</strong>
-      <p>Drag around the ball’s flight, including both paddles. Leave other tables outside the box.</p>
+      <strong id="trailDialogTitle">Draw the playing area</strong>
+      <p id="areaInstructions">Drag around the ball’s flight, including both paddles. Leave other tables outside the box.</p>
+      <div id="speedSetup" hidden>
+        <p>Click the two ends of a <b>long edge</b> first. Continue around the tabletop to mark corners 3 and 4.</p>
+        <div class="trail-row">
+          <select id="speedScene" aria-label="Camera scene"></select>
+          <input type="range" id="speedFrame" aria-label="Choose a clear frame" step="0.01">
+          <button id="speedReset" class="btn ghost">Clear points</button>
+          <button id="speedRemove" class="btn ghost" hidden>Remove calibration</button>
+        </div>
+      </div>
       <canvas id="trailImage" width="960" height="540"></canvas>
       <div class="trail-row">
         <button class="btn primary" id="trailApply">Use area</button>
+        <button class="btn ghost" id="speedNext" hidden>Use &amp; next scene</button>
         <button class="btn ghost" id="trailDismiss">Cancel</button>
         <span role="status" id="trailHelp"></span>
       </div>

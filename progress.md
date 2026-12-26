@@ -1,10 +1,12 @@
 # Highlight Creator — Project Status
 
-## Current status · 2026-12-26 · Ball Trail beta
+## Current status · 2026-12-26 · Ball Trail and estimated Ball Speed
 
 Local ball tracking is available for full sources and individual highlight events. The app still works without the optional AI environment. See [Ball Trail setup, controls and benchmarks](BALL_TRAIL_PLAN.md) and [open tasks](TODO.md).
 
 ### What works
+
+- **Show ball speed** adds Current Speed and a single running Fastest Speed in the upper right. Set four corners per camera scene, long edge first. Preview and FFmpeg use the same source-time estimates. Gaps and hidden intervals clear the current reading. The record survives scene changes, replays and successive speed-enabled highlights in the output. Projects retain calibration. Existing projects default to speed off.
 
 - **Track ball · Full source** analyzes the whole video without requiring events. Source preview, **Export full source** and **Export selected part** share one track. Changing From / To reuses the analysis and starts the trail at the new cut.
 - **Track ball** on an event controls that event's preview, replay and exports independently. Changing its start or end invalidates the event track. Users can hide incorrect sections, restore them or restrict the trail to slow-motion replay.
@@ -16,7 +18,8 @@ Local ball tracking is available for full sources and individual highlight event
 
 - The lighter Lime style was checked on red flooring and a blue table. The 1080p sample is stored locally in `workspace/ball/showcase/13-Soft-Lime.mp4`. The player and FFmpeg ignore the old dark-edge setting.
 - Rally ON/OFF detection remains an untested idea. Qwen3-VL currently selects the main table from a single source frame. Highlight boundaries are still set manually.
-- All 17 tests passed in `.venv-ball`, including CUDA window timing, legacy track keys, trimmed exports and borderless trails. Local browser and export checks also covered cancellation, project reload, switching sources, crop, fullscreen, replay and 720p/1080p/1440p output.
+- All 23 tests passed in `.venv-ball`, including synthetic speed, cuts, missing points, hidden intervals, trimmed exports, replay and legacy trail behavior. Chrome checks covered speed-only display, reloading calibration and choosing scenes on a 16-scene video. Local FFmpeg samples 14 and 15 cover full playback, replay and carrying the same record across clips.
+- Ball Speed estimates image-plane motion using a scale near the table centre. Depth, camera motion and false detections can bias the result. No independent speed reference has been tested. See [the plan and calibration instructions](BALL_TRAIL_PLAN.md).
 - On the RTX 5060 Ti 16 GB, full-frame BallTrack processed 30 s of DJI footage in 35.1 s and 45 s in 50.8 s. Those measurements exclude export time. There is no fixed 30 s limit.
 - The 21 manually checked frames are a small localization sample. Nearby games, occlusions and camera changes can still cause tracking errors. The two BlurBall mirrors matched each other. The original university download was unavailable for verification.
 

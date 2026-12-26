@@ -104,6 +104,7 @@ class Clip:
     trail: Optional[dict] = None
     # A trimmed source export reads a track keyed to the entire source.
     trail_span: Optional[Tuple[float, float]] = None
+    speed_peak: Optional[int] = None
 
     @property
     def duration(self) -> float:
@@ -743,9 +744,8 @@ def _audio_args_or_none(has_audio: bool) -> List[str]:
     return AAC_ARGS if has_audio else ["-an"]
 
 
-def _slowmo_badge_filter(video_height: int) -> str:
-    """Return a drawtext filter that paints a tasteful 'SLOW MOTION' pill in
-    the top-right corner. Falls back to empty string if no font is available."""
+def _slowmo_badge_filter(video_height: int, left=False) -> str:
+    """Keep the replay badge clear of the top-right speed panel."""
     font = _find_font()
     if not font:
         return ""
@@ -756,13 +756,14 @@ def _slowmo_badge_filter(video_height: int) -> str:
     margin   = max(18, int(video_height / 60))   # corner padding
     pad_x    = fontsize // 2
     pad_y    = fontsize // 3
+    x = str(margin+pad_x) if left else f"w-text_w-{margin+pad_x}"
     return (
         f"drawtext=fontfile='{font_esc}'"
         f":text='SLOW MOTION'"
         f":fontsize={fontsize}"
         f":fontcolor=white"
         f":box=1:boxcolor=black@0.55:boxborderw={pad_x}|{pad_y}"
-        f":x=w-text_w-{margin}-{pad_x}"
+        f":x={x}"
         f":y={margin}+{pad_y}"
     )
 
@@ -811,12 +812,13 @@ def render_intro(
 
 def _add_trail(vf, job, clip, width, height, crop_px, fps, replay=False):
     style = clip.trail
-    if not style or not style["enabled"] or (style["replay"] and not replay):
+    show_trail = style and style["enabled"] and (not style["replay"] or replay)
+    if not style or not (show_trail or style.get("speed")):
         return vf
     path = TEMP_DIR / f"{job.job_id}_{uuid.uuid4().hex}.ass"
     factor = 1 / max(.05, job.slow_ratio) if replay else 1
-    ball.write_overlay(path, clip.video_path or job.video_path, clip,
-                       width, height, crop_px, factor, fps)
+    clip.speed_peak = ball.write_overlay(path, clip.video_path or job.video_path, clip,
+                                         width, height, crop_px, factor, fps, show_trail)
     return f"{vf},ass=filename='{_esc_ff_path(str(path))}'"
 
 
@@ -889,7 +891,7 @@ def render_slowmo(
     factor = 1.0 / max(0.05, job.slow_ratio)  # 0.5 -> 2.0
     out_duration = clip.duration * factor
 
-    badge = _slowmo_badge_filter(height)
+    badge = _slowmo_badge_filter(height, left=bool(clip.trail and clip.trail.get("speed")))
     vf = _video_filter(width, height, fps, setpts=factor, brightness=clip.brightness,
                        color=clip.color, crop_px=crop_px)
     vf = _add_trail(vf, job, clip, width, height, crop_px, fps, replay=True)
@@ -1213,7 +1215,9 @@ def run_job(job: RenderJob) -> None:
             completed += intro_weight
 
         # 2. Per-clip real + (optional) slow
+        speed_peak = None
         for idx, clip in enumerate(job.clips, start=1):
+            clip.speed_peak = speed_peak
             if job.cancel.is_set():
                 raise RuntimeError("Cancelled")
 
@@ -1224,6 +1228,7 @@ def run_job(job: RenderJob) -> None:
                         clip_has_audio(clip), need_audio,
                         stage_progress(clip.duration), crop_px=clip_crop_px(clip))
             segments.append(real_file)
+            speed_peak = clip.speed_peak
             completed += clip.duration
 
             if clip.slowmo:

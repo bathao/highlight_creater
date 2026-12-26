@@ -27,7 +27,7 @@ from fastapi.responses import (
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import ball, render
+from . import ball, ball_speed, render
 
 ROOT = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = ROOT / "frontend"
@@ -501,6 +501,11 @@ async def list_outputs() -> JSONResponse:
 # --------------------------------------------------------------------------
 # Event ball tracking
 # --------------------------------------------------------------------------
+class TableCalibration(BaseModel):
+    start: float = Field(ge=0, allow_inf_nan=False)
+    corners: list[tuple[float, float]] = Field(min_length=4, max_length=4)
+
+
 class Trail(BaseModel):
     key: str = Field(pattern=r"^[0-9a-f]{64}$")
     enabled: bool = True
@@ -510,6 +515,16 @@ class Trail(BaseModel):
     opacity: int = Field(default=90, ge=10, le=100)
     ms: int = Field(default=180, ge=50, le=500)
     hidden: list[tuple[float, float]] = Field(default_factory=list, max_length=128)
+    speed: bool = False
+    calibrations: list[TableCalibration] = Field(default_factory=list, max_length=1024)
+
+
+@app.post("/api/ball/speed")
+def get_ball_speed(style: Trail):
+    try:
+        return ball_speed.timeline(ball.load(style.key), style.model_dump())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 class TrackRequest(BaseModel):

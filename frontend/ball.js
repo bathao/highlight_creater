@@ -38,11 +38,11 @@ window.ballTrail = (() => {
     const style = source?.trail;
     sourceButton.disabled = !source || pvMode;
     sourceButton.textContent = style ? "● Ball trail · Full source" : "Track ball · Full source";
-    sourceButton.classList.toggle("tracked", !!style?.enabled);
+    sourceButton.classList.toggle("tracked", !!visible(style));
     $("sourceTrailInfo").textContent = source
-      ? [fmtClock(duration), style ? style.enabled ? "On" : "Off" : ""].filter(Boolean).join(" · ")
+      ? [fmtClock(duration), style ? visible(style) ? "On" : "Off" : ""].filter(Boolean).join(" · ")
       : "";
-    if (style?.enabled) load(style.key);
+    if (visible(style)) load(style.key);
   }
 
   sourceButton.onclick = () => {
@@ -124,6 +124,13 @@ window.ballTrail = (() => {
     $("trailReplayLabel").hidden = !!active.fullSource;
     controls.hidden = !style;
     review.hidden = !data;
+    $("speedControls").hidden = !data && !style?.speed;
+    if (!data && style?.speed) {
+      showSpeed.checked = true;
+      showSpeed.disabled = busy;
+      $("speedTable").disabled = true;
+      speedInfo.textContent = "A saved track is required to calculate speed.";
+    }
     progress.hidden = !busy;
     analyze.textContent = busy ? "Cancel" : style ? "Re-analyze" : active.fullSource ? "Track full source" : "Track ball";
     analyze.disabled = busy && !jobId;
@@ -143,6 +150,7 @@ window.ballTrail = (() => {
     }
     if (busy) return;
     if (data) {
+      syncSpeed(style, data);
       const model = data.detector || "balltrack";
       const kind = (data.table ? "Qwen3-VL + " : data.region ? "Selected area + " : "") + detectorNames[model];
       status.textContent = kind + " · " + data.measured + " / " + data.frames + " frames detected · " +
@@ -246,6 +254,104 @@ window.ballTrail = (() => {
     }
   };
 
+  // Keep computed readings out of saved projects and out of the track cache.
+  // Two edits of the same track may hide different sections or use different tables.
+  const speeds = new WeakMap();
+  const showSpeed = $("showSpeed"), speedInfo = $("speedInfo");
+  const scene = $("speedScene"), frameTime = $("speedFrame");
+  const visible = style => style?.enabled || style?.speed;
+  let calibrating = false, corners = [], starts = [];
+
+  function fetchSpeeds(style) {
+    const old = speeds.get(style);
+    if (old && old.hidden === style.hidden && old.tables === style.calibrations) return old;
+    const state = {hidden:style.hidden, tables:style.calibrations};
+    speeds.set(style, state);
+    request("/api/ball/speed", {method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(style)})
+      .then(rows => { state.rows = rows; })
+      .catch(err => { state.error = err.message; })
+      .finally(() => {
+        if (active?.trail === style) sync();
+        draw(player.currentTime);
+      });
+    return state;
+  }
+
+  function syncSpeed(style, data) {
+    showSpeed.checked = !!style.speed;
+    showSpeed.disabled = $("speedTable").disabled = busy;
+    const count = [data.start, ...(data.cuts || [])].filter(t =>
+      style.calibrations?.some(c => c.start === t)).length;
+    const state = style.speed && fetchSpeeds(style);
+    speedInfo.textContent = state?.error || (state && !state.rows ? "Calculating…" :
+      state?.rows?.length === 1 ? "No reliable readings. Check the calibration and tracking coverage." :
+      (count ? count + "/" + (1+(data.cuts?.length || 0)) + " scenes calibrated" : "Mark four corners to start") +
+      " · Estimated km/h · Best with a fixed side view");
+  }
+
+  function changeSpeed(enabled, tables) {
+    if (!active.fullSource) pushClipUndo();
+    active.trail.speed = enabled;
+    if (tables) active.trail.calibrations = tables;
+    saveState();
+    if (active.fullSource) updateExportSourceControl();
+    else renderClipsTable();
+    refresh();
+  }
+  showSpeed.onchange = () => {
+    if (showSpeed.checked && !active.trail.calibrations?.length) {
+      showSpeed.checked = false;
+      chooseArea(true);
+    } else changeSpeed(showSpeed.checked);
+  };
+  $("speedTable").onclick = () => chooseArea(true);
+
+  function selectScene(t) {
+    const data = tracks.get(active.trail.key), i = scene.selectedIndex;
+    const a = starts[i], b = starts[i+1] ?? data.end;
+    corners = [...(active.trail.calibrations?.find(c => c.start === a)?.corners || [])];
+    $("speedRemove").hidden = !corners.length;
+    $("speedNext").hidden = i+1 >= starts.length;
+    frameTime.min = a;
+    frameTime.max = Math.max(a,b-.05);
+    frameTime.value = t >= a && t < b ? t : (a+b)/2;
+    help.textContent = "Reading source…";
+    $("speedReset").disabled = true;
+    video.currentTime = +frameTime.value;
+    $("speedNext").disabled = $("trailApply").disabled = true;
+  }
+  scene.onchange = () => selectScene();
+  frameTime.oninput = () => { video.currentTime = +frameTime.value; };
+  $("speedReset").onclick = () => { corners = []; areaImage(); };
+
+  function drawCorners(g,w,h) {
+    g.lineWidth = 2;
+    g.strokeStyle = "#d6ff4d";
+    g.beginPath();
+    for (const [x,y] of corners) g.lineTo(x*w,y*h);
+    if (corners.length === 4) g.closePath();
+    g.stroke();
+    corners.forEach(([x,y],i) => {
+      g.fillStyle = "#d6ff4d";
+      g.beginPath();
+      g.arc(x*w,y*h,8,0,Math.PI*2);
+      g.fill();
+      g.fillStyle = "#101a2e";
+      g.font = "bold 12px Arial";
+      g.textAlign = "center";
+      g.fillText(i+1,x*w,y*h+4);
+    });
+    const valid = corners.length === 4 && [1,-1].some(sign =>
+      corners.every(([x,y],i) => {
+        const [u,v] = corners[(i+1)%4], [a,b] = corners[(i+2)%4];
+        return sign*((u-x)*(b-v)-(v-y)*(a-u)) > .001;
+      }));
+    $("speedNext").disabled = $("trailApply").disabled = !valid;
+    help.textContent = corners.length < 4 ? "Select corner " + (corners.length+1) + " of 4" :
+      valid ? "Click again to start over." : "Invalid corners. Click again and follow the perimeter.";
+  }
+
   const dialog = $("trailDialog"), image = $("trailImage"), help = $("trailHelp");
   const video = document.createElement("video");
   video.muted = true;
@@ -253,6 +359,7 @@ window.ballTrail = (() => {
   function areaImage() {
     const g = image.getContext("2d"), w=image.width, h=image.height;
     g.drawImage(video,0,0,w,h);
+    if (calibrating) return drawCorners(g,w,h);
     if (box) {
       const [l,t,r,b] = box;
       g.fillStyle = "#0009";
@@ -266,7 +373,23 @@ window.ballTrail = (() => {
     }
     $("trailApply").disabled = !box || box[2]-box[0]<.05 || box[3]-box[1]<.05;
   }
-  function chooseArea() {
+  function chooseArea(speed=false) {
+    calibrating = speed;
+    $("speedSetup").hidden = !speed;
+    $("speedNext").hidden = true;
+    $("areaInstructions").hidden = speed;
+    $("trailDialogTitle").textContent = speed ? "Calibrate ball speed" : "Draw the playing area";
+    $("trailApply").textContent = speed ? "Use table" : "Use area";
+    if (speed) {
+      player.pause();
+      scene.disabled = frameTime.disabled = $("speedReset").disabled = true;
+      $("speedRemove").hidden = true;
+      const data = tracks.get(active.trail.key);
+      starts = [data.start, ...(data.cuts || [])];
+      scene.replaceChildren(...starts.map((t,i) => new Option(
+        "Scene " + (i+1) + " · " + fmtClock(t) +
+        (active.trail.calibrations?.some(c => c.start === t) ? " ✓" : ""), i)));
+    }
     box = region;
     anchor = null;
     image.width = 960;
@@ -274,9 +397,22 @@ window.ballTrail = (() => {
     $("trailApply").disabled = true;
     video.onloadedmetadata = () => {
       image.height = Math.round(960*video.videoHeight/video.videoWidth);
+      image.style.width = "min(80vw, 960px, " + (58*image.width/image.height) + "vh)";
+      if (speed) {
+        scene.disabled = frameTime.disabled = false;
+        const t = currentVideo === active.video && player.currentTime >= active.start &&
+          player.currentTime < active.end ? player.currentTime : active.start;
+        scene.selectedIndex = starts.filter(s => s<=t+.0001).length-1;
+        selectScene(t);
+        return;
+      }
       video.currentTime = (active.start+active.end)/2;
     };
-    video.onseeked = () => { help.textContent = ""; areaImage(); };
+    video.onseeked = () => {
+      $("speedReset").disabled = false;
+      help.textContent = "";
+      areaImage();
+    };
     video.onerror = () => { help.textContent = "Could not read this frame."; };
     video.src = "/api/source-stream?path=" + encodeURIComponent(active.video);
     dialog.showModal();
@@ -288,6 +424,12 @@ window.ballTrail = (() => {
   }
   image.onpointerdown = e => {
     if (video.readyState<2 || video.seeking) return;
+    if (calibrating) {
+      if (corners.length === 4) corners = [];
+      corners.push(pointer(e));
+      areaImage();
+      return;
+    }
     anchor = pointer(e);
     image.setPointerCapture(e.pointerId);
   };
@@ -298,16 +440,35 @@ window.ballTrail = (() => {
     areaImage();
   };
   image.onpointerup = image.onpointercancel = () => { anchor = null; };
-  $("trailApply").onclick = () => { region = box; dialog.close(); };
+  function saveTable(remove=false) {
+    const start = starts[scene.selectedIndex];
+    const tables = (active.trail.calibrations || []).filter(c => c.start !== start);
+    if (!remove) tables.push({start, corners});
+    changeSpeed(tables.length > 0 && (!remove || active.trail.speed), tables);
+  }
+  $("speedNext").onclick = () => {
+    saveTable();
+    const option = scene.selectedOptions[0];
+    if (!option.text.endsWith("✓")) option.text += " ✓";
+    scene.selectedIndex++;
+    selectScene();
+  };
+  $("speedRemove").onclick = () => { saveTable(true); dialog.close(); };
+  $("trailApply").onclick = () => {
+    if (calibrating) saveTable();
+    else region = box;
+    dialog.close();
+  };
   $("trailDismiss").onclick = () => dialog.close();
   dialog.onclose = () => {
     video.onloadedmetadata = video.onseeked = video.onerror = null;
     video.removeAttribute("src");
     video.load();
-    if (!region) mode.value="full";
+    if (!calibrating && !region) mode.value="full";
+    calibrating = false;
     sync();
   };
-  $("trailArea").onclick = chooseArea;
+  $("trailArea").onclick = () => chooseArea();
   detector.onchange = sync;
   mode.onchange = () => {
     $("trailArea").hidden = mode.value !== "manual";
@@ -406,6 +567,58 @@ window.ballTrail = (() => {
     };
   }
 
+  function drawSpeed(style, t, seg, box, dpr) {
+    const rows = fetchSpeeds(style).rows;
+    if (!rows) return;
+    let lo = 0, hi = rows.length;
+    while (lo < hi) {
+      const mid = (lo+hi)>>1;
+      if (rows[mid][0] <= t+.0001) lo = mid+1;
+      else hi = mid;
+    }
+    const [,current,record] = rows[Math.max(0,lo-1)];
+    let peak = record;
+    // The edited output has one record across its clips, including replays.
+    if (seg) {
+      const count = seg.clipIdx + (seg.kind === "slow" ? 1 : 0);
+      for (let i=0; i<count; i++) {
+        const prior = clips[i].trail;
+        if (!prior?.speed) continue;
+        const best = fetchSpeeds(prior).rows?.at(-1)?.[2];
+        if (best != null) peak = Math.max(peak ?? 0, best);
+      }
+    }
+    const s = Math.min(box.w,box.h)/1080;
+    ctx.save();
+    ctx.scale(dpr,dpr);
+    ctx.translate(box.x+box.w-496*s, box.y+32*s);
+    ctx.scale(s,s);
+    ctx.fillStyle = "rgba(8,13,16,.55)";
+    ctx.fillRect(0,0,464,112);
+    ctx.fillStyle = "rgba(255,255,255,.4)";
+    ctx.fillRect(231,18,2,76);
+    [current,peak].forEach((value,i) => {
+      const x = 116+i*232;
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 21px Arial";
+      ctx.fillText(i ? "FASTEST SPEED" : "CURRENT SPEED", x, 34);
+      ctx.fillStyle = i ? "#d6ff4d" : "#fff";
+      ctx.font = "bold 47px Arial";
+      if (value == null) ctx.fillText("—", x, 87);
+      else {
+        const number = "≈"+value;
+        const width = ctx.measureText(number).width;
+        ctx.textAlign = "left";
+        ctx.fillText(number, x-width/2-31, 87);
+        ctx.font = "bold 23px Arial";
+        ctx.fillText("km/h", x+width/2-24, 87);
+      }
+    });
+    ctx.restore();
+    painted = true;
+  }
+
   function draw(t) {
     if (painted) {
       ctx.clearRect(0,0,canvas.width,canvas.height);
@@ -420,11 +633,11 @@ window.ballTrail = (() => {
     if (seg) clip = clips[seg.clipIdx];
     else if (_singleClipWatcher && contains(preferred)) clip = preferred;
     else if (contains(active)) clip = active;
-    else if (source?.trail?.enabled && contains(source)) clip = source;
+    else if (visible(source?.trail) && contains(source)) clip = source;
     else if (clips.includes(preferred) && contains(preferred)) clip = preferred;
-    else clip = clips.find(c=>c.trail?.enabled && contains(c));
+    else clip = clips.find(c=>visible(c.trail) && contains(c));
     const style = clip?.trail;
-    if (!style?.enabled || !contains(clip) || (style.replay && seg?.kind !== "slow")) return;
+    if (!visible(style) || !contains(clip)) return;
     const data = tracks.get(style.key);
     if (!data) { load(style.key); return; }
     const wrap = player.parentElement;
@@ -436,6 +649,8 @@ window.ballTrail = (() => {
     const region = crop || {x:0,y:0,w:1,h:1};
     const box = crop ? canvasFitRect() : videoContentRect();
     if (!box) return;
+    if (style.speed) drawSpeed(style, t, seg, seg ? canvasFitRect() || box : box, dpr);
+    if (!style.enabled || (style.replay && seg?.kind !== "slow")) return;
     const rect = fitRect(player.videoWidth*region.w, player.videoHeight*region.h, box.w,box.h,box.x,box.y);
     const points = data.points;
     // A hidden section or edit also clears the fading tail of earlier points.

@@ -929,7 +929,7 @@ input[type="range"] {
   display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
 }
 #trailPanel .trail-row + .trail-row { margin-top: 10px; }
-#trailStatus, #trailReview small { color: #b8c8da; font-size: 12px; }
+#trailStatus, #trailReview small, #speedInfo { color: #b8c8da; font-size: 12px; }
 #trailProgress { accent-color: #67d7c6; }
 #trailControls { border: 0; padding: 12px 0 0; gap: 14px; min-width: 0; margin: 0; }
 #trailControls label { gap: 6px; font-size: 12px; margin: 0; color: #d1daea; }
@@ -944,8 +944,15 @@ input[type="range"] {
 #trailDialog { margin: auto; border: 1px solid #344562; border-radius: 14px; background: #101a2e; color: #fff; padding: 18px; }
 #trailDialog::backdrop { background: #050b1bc9; }
 #trailDialog p { color: #b8c8da; margin: 6px 0; font-size: 13px; }
-#trailImage { display: block; width: min(80vw,960px); max-height: 68vh; touch-action: none; cursor: crosshair; margin: 12px 0; }
+#trailImage { display: block; width: min(80vw,960px); touch-action: none; cursor: crosshair; margin: 12px 0; }
 #trailDialog .trail-row { display: flex; align-items: center; gap: 10px; }
+#trailDialog [hidden] { display: none; }
+#speedControls { margin-top: 12px; border-top: 1px solid #29354b; padding-top: 10px; }
+#speedControls label { display: flex; gap: 6px; align-items: center; font-size: 13px; margin: 0; }
+#showSpeed { accent-color: #d6ff4d; width: auto; margin: 0; }
+#speedTable { color: #d6ff4d; }
+#speedFrame { flex: 1; min-width: 80px; accent-color: #d6ff4d; }
+#speedScene { width: auto; }
 
 /* ===== Render summary / progress / result ====================== */
 .render-summary {

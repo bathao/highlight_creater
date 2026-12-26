@@ -8,6 +8,7 @@ import json
 import math
 import os
 from pathlib import Path
+from . import ball_speed
 import re
 import subprocess
 import threading
@@ -135,7 +136,51 @@ def _clock(seconds):
     return f'{cs//360000}:{cs//6000%60:02}:{cs//100%60:02}.{cs%100:02}'
 
 
-def write_overlay(path, source, clip, width, height, crop, factor, fps):
+def _write_speed(out, rows, clip, width, height, display_time, factor):
+    """Keep the panel fixed in output coordinates, independent of crop and trail."""
+    scale = min(height/1080, width/1080)
+    right = width-round(32*scale)
+    x, y = right-round(464*scale), round(32*scale)
+    end = (clip.end-clip.start)*factor+.05
+
+    def event(layer, tags, value, start=0, stop=end):
+        if _clock(start) != _clock(stop):
+            out.write(f'Dialogue: {layer},{_clock(start)},{_clock(stop)},Trail,,0,0,0,,'
+                      f'{{{tags}}}{value}\n')
+
+    def box(dx, dy, w, h, colour):
+        event(1, rf'\an7\pos({x+round(dx*scale)},{y+round(dy*scale)})\p1{colour}',
+              f'm 0 0 l {round(w*scale)} 0 {round(w*scale)} {round(h*scale)} 0 0 {round(h*scale)}')
+
+    def label(col, offset, size, colour, value, start=0, stop=end):
+        cx = x+round((116+232*col)*scale)
+        cy = y+round(offset*scale)
+        tags = (rf'\an5\pos({cx},{cy})\alpha&H00&\1c&H{colour}&\b1'
+                rf'\fs{round(size*scale)}')
+        event(2, tags, value, start, stop)
+
+    box(0, 0, 464, 112, r'\1c&H100D08&\alpha&H73&')
+    box(231, 18, 2, 76, r'\1c&HFFFFFF&\alpha&H99&')
+    for col, title in enumerate(('CURRENT SPEED', 'FASTEST SPEED')):
+        label(col, 26, 24, 'FFFFFF', title)
+
+    peak = getattr(clip, 'speed_peak', None)
+    for i, (stamp, current, record) in enumerate(rows):
+        if stamp >= clip.end:
+            break
+        if record is not None:
+            peak = max(peak or 0, record)
+        stop = display_time(rows[i+1][0]) if i+1 < len(rows) and rows[i+1][0] < clip.end else end
+        start = max(0, display_time(stamp))
+        if stop <= start:
+            continue
+        for col, value in enumerate((current, peak)):
+            text = '—' if value is None else rf'≈{value} {{\fs{round(26*scale)}}}km/h'
+            label(col, 71, 54, '4DFFD6' if col else 'FFFFFF', text, start, stop)
+    return peak
+
+
+def write_overlay(path, source, clip, width, height, crop, factor, fps, show_trail=True):
     """One vector per link. libass fades it in output time, scaled for replay."""
     style = clip.trail
     span = clip.trail_span or (clip.start, clip.end)
@@ -170,6 +215,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     with path.open('w', encoding='utf8') as out:
         out.write(header)
+        peak = getattr(clip, 'speed_peak', None)
+        if style.get('speed'):
+            peak = _write_speed(out, ball_speed.timeline(data, style), clip,
+                                width, height, display_time, factor)
+        if not show_trail:
+            return peak
         previous = None
         for stamp, nx, ny, _, group in data['points']:
             # Start the trail afresh at From. Earlier links would otherwise all
@@ -206,3 +257,4 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     timing = f'{_clock(t)},{_clock(end)}'
                     out.write(f'Dialogue: 0,{timing},Trail,,0,0,0,,{tags}{coordinates}\n')
             previous = (x,y,group,stamp)
+        return peak

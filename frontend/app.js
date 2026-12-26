@@ -951,7 +951,8 @@ function updateExportSourceControl() {
   const dur = sourceDuration(currentVideo);
   const b = getBrightness(currentVideo);
   const look = [b ? `brightness ${b > 0 ? "+" : ""}${b}%` : "", getCrop(currentVideo) ? "crop" : "",
-                sourceTrails[currentVideo]?.enabled ? "ball trail" : ""]
+                sourceTrails[currentVideo]?.enabled ? "ball trail" : "",
+                sourceTrails[currentVideo]?.speed ? "ball speed" : ""]
     .filter(Boolean).join(" + ") || "no adjustments";
   let span = dur > 0 ? fmtClock(dur) : "";
   if (trim) {
@@ -1770,12 +1771,12 @@ function renderClipsTable() {
         <button data-act="down" data-id="${c.id}" title="Move down">↓</button>
         <button data-act="del" data-id="${c.id}" class="del" title="Delete">✕</button>
         <span class="actions-sep"></span>
-        <button data-act="trail" data-id="${c.id}" class="trail-btn${c.trail?.enabled ? ' tracked' : ''}"
+        <button data-act="trail" data-id="${c.id}" class="trail-btn${c.trail?.enabled || c.trail?.speed ? ' tracked' : ''}"
                 title="Track the ball or edit its trail">${c.trail ? '● Trail' : 'Track ball'}</button>
         <button data-act="export" data-id="${c.id}" class="btn-exp real"
                 title="Export this event (separate file, real-speed only)">Export</button>
         <button data-act="exportSlow" data-id="${c.id}" class="btn-exp slow"
-                title="Export real-speed + slow-motion replay (SLOW MOTION badge, top-right)">Export + Replay</button>
+                title="Export real-speed + slow-motion replay">Export + Replay</button>
       </td>
     `;
     els.clipsBody.appendChild(tr);
@@ -3451,7 +3452,8 @@ async function exportFullSource() {
   els.progressPct.textContent = "0%";
   const b = getBrightness(video);
   const look = [b ? `brightness ${b > 0 ? "+" : ""}${b}%` : "", getCrop(video) ? "crop" : "",
-                sourceTrails[video]?.enabled ? "ball trail" : ""]
+                sourceTrails[video]?.enabled ? "ball trail" : "",
+                sourceTrails[video]?.speed ? "ball speed" : ""]
     .filter(Boolean).join(" + ");
   const trim = getTrim(video);   // null = the whole video
   const what = trim
