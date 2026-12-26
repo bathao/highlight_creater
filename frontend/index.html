@@ -90,6 +90,16 @@
                   title="Track the ball throughout the source, independent of highlights and From / To">Track ball · Full source</button>
           <span id="sourceTrailInfo"></span>
         </div>
+        <button id="rallyOpen" type="button" class="btn" disabled>Auto Rally · Full match</button>
+        <div id="rallyJob" hidden>
+          <progress id="rallyProgress" max="100"></progress>
+          <small id="rallyStatus" role="status"></small>
+          <button class="btn small ghost" id="rallyCancel">Cancel</button>
+          <button class="btn small" id="rallyLoad" hidden>Open project</button>
+          <a id="rallyDownload" hidden>Full Rallies</a>
+          <a id="rallyHighlight" hidden>Highlight</a>
+          <a id="rallyCsv" hidden>Rally CSV</a>
+        </div>
       </div>
       <label>☀ Brightness: <span id="brightLabel">0%</span>
         <div class="bright-row">
@@ -517,7 +527,54 @@
   </div>
 </div>
 
+<dialog id="rallyDialog" aria-labelledby="rallyTitle">
+  <div class="rally-line">
+    <h2 id="rallyTitle">Auto Rally</h2>
+    <small id="rallyFile"></small>
+    <button class="btn small ghost" id="rallyClose" aria-label="Close Auto Rally">✕</button>
+  </div>
+  <div class="rally-line">
+    <label for="rallyStart">Game 1 start</label>
+    <input id="rallyStart" placeholder="01:32.00" autocomplete="off">
+    <button class="btn small" id="rallyMark">Set from frame</button>
+    <small>Skip warm-up. Mark just before the first serve.</small>
+  </div>
+  <canvas id="rallyCanvas" width="960" height="540" aria-label="Playing area, table and players"></canvas>
+  <div class="rally-line">
+    <button class="btn small" id="rallyPrev" aria-label="Previous frame">‹</button>
+    <input type="range" id="rallyTime" min="0" step="0.001" aria-label="Setup frame">
+    <button class="btn small" id="rallyNext" aria-label="Next frame">›</button>
+    <output id="rallyClock"></output>
+  </div>
+  <div class="rally-line" id="rallyTools">
+    <button class="btn small" data-tool="area">1 · Area</button>
+    <button class="btn small" data-tool="corners">2 · Table corners</button>
+    <button class="btn small" data-tool="players">3 · Players (optional)</button>
+    <button class="btn small ghost" id="rallyClear">Clear selection</button>
+  </div>
+  <small id="rallyHelp" role="status"></small>
+  <div class="rally-line">
+    <strong>Full Rallies</strong>
+    <span>+</span>
+    <label for="rallyThreshold"><strong>Highlight</strong> · rallies longer than</label>
+    <input id="rallyThreshold" type="number" min="0" step="any" value="8" required aria-describedby="rallyThresholdHint">
+    <span>sec</span>
+    <small id="rallyThresholdHint">Play time excludes padding.</small>
+  </div>
+  <div class="rally-line">
+    <small>Also saves a project and CSV.</small>
+    <select id="rallyHeight" aria-label="Auto Rally resolution">
+      <option value="0">Original</option>
+      <option value="1440">1440p</option>
+      <option value="1080" selected>1080p</option>
+      <option value="720">720p</option>
+    </select>
+    <button class="btn" id="rallyHighlightOnly" hidden title="Use this project's measured rallies for the current source, without running analysis again.">Export Highlight only</button>
+    <button class="btn primary" id="rallyRun" disabled>Analyze &amp; Export</button>
+  </div>
+</dialog>
 <script src="/static/app.js"></script>
 <script src="/static/ball.js"></script>
+<script src="/static/rally.js"></script>
 </body>
 </html>

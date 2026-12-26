@@ -1,5 +1,10 @@
 # TODO — Highlight Creator
 
+## 2026-12-26 · Auto Rally beta review
+
+- [ ] Review the [QVinh exports](AUTO_RALLY_PLAN.md#kiem-tra-qvinh) against the source starting at 01:32. Check for missed serves, premature endings, merged points and retained breaks. Event #93 is flagged for review at 22:21.1–22:23.5 on the source.
+- [ ] Check the measured play times of events #9, #52 and #79 and any rallies close to 8 seconds. Confirm the default Highlight selection after reviewing the boundaries.
+
 ## 2026-12-26 · Ball Trail follow-up
 
 - [ ] Label independent rallies with visible and absent balls, then measure precision, recall and pixel error across nearby tables, occlusions, bounces and fast smashes. The [beta measurements](BALL_TRAIL_PLAN.md) cover timing, synchronization and detection coverage.

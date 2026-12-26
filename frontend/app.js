@@ -196,6 +196,7 @@ let cropEditing = false; // crop editor open (player shows the full frame)
 // their own times. Persisted to localStorage (not to project files).
 let sourceTrim = {};
 let sourceTrails = {};   // source path -> full-length trail settings, independent of highlights
+let rallySetup = null;
 
 // Text overlays burned onto the final video. Each: {id,text,font,sizePct,
 // color,x,y,start,end,shadow}. x/y are the text CENTRE as a fraction of the
@@ -274,6 +275,7 @@ function saveState() {
       sourceCrop,
       sourceTrim,
       sourceTrails,
+      rallySetup,
       playerVolume,
     }));
   } catch (e) { /* ignore */ }
@@ -315,6 +317,7 @@ function loadState() {
     brightnessAuto = s.brightnessAuto === true;
     sourceMode = normalizeModeMap(s.sourceMode);
     sourceTrails = s.sourceTrails || {};
+    rallySetup = s.rallySetup || null;
     if (typeof s.playerVolume === "number") playerVolume = Math.max(0, Math.min(1, s.playerVolume));
     if (s.sourceCrop && typeof s.sourceCrop === "object") {
       sourceCrop = {};
@@ -937,6 +940,7 @@ function updateCropControl() {
 function updateExportSourceControl() {
   if (!els.exportSourceBtn) return;
   window.ballTrail?.syncSource();
+  window.autoRally?.refresh();
   renderTrimFields();
   renderTimelineTrim();
   const trim = currentVideo ? getTrim(currentVideo) : null;
@@ -1764,7 +1768,8 @@ function renderClipsTable() {
       <td class="src"><span class="src-badge" title="${srcVideo.replace(/"/g, "&quot;")}">${sourceBadge(srcVideo)}</span></td>
       <td><input class="t-input" data-id="${c.id}" data-field="start" value="${fmt(c.start)}" /></td>
       <td><input class="t-input" data-id="${c.id}" data-field="end" value="${fmt(c.end)}" /></td>
-      <td class="dur">${(c.end - c.start).toFixed(1)}s</td>
+      <td class="dur">${(c.end - c.start).toFixed(1)}s${c.rally ?
+        `<small class="rally-length" title="Estimated play on source · ${fmt(+c.rally.serve)} – ${fmt(+c.rally.finish)} · excludes padding${c.rally.confidence==="review"?" · Check boundaries":""}">Play ${Number(c.rally.duration).toFixed(2)}s${c.rally.confidence==="review"?" *":""}</small>` : ""}</td>
       <td class="actions">
         <button data-act="preview" data-id="${c.id}" title="Preview event">▶</button>
         <button data-act="up" data-id="${c.id}" title="Move up">↑</button>
@@ -3138,7 +3143,8 @@ function currentProjectPayload(name) {
     intro_seconds: parseFloat(els.introSeconds.value || "4"),
     slow_percent: parseInt(els.slowSlider.value, 10),
     video: currentVideo || (clips[0] && clips[0].video) || "",
-    clips: clips.map(c => ({ start: c.start, end: c.end, trail: c.trail, slowmo: c.slowmo !== false, video: c.video || "", brightness: getBrightness(c.video), color: getColorParams(c.video), crop: getCrop(c.video) })),
+    auto_rally: rallySetup,
+    clips: clips.map(c => ({ start: c.start, end: c.end, rally: c.rally, trail: c.trail, slowmo: c.slowmo !== false, video: c.video || "", brightness: getBrightness(c.video), color: getColorParams(c.video), crop: getCrop(c.video) })),
     brightness_all: brightnessAll,
     brightness_auto: brightnessAuto,
     source_modes: { ...sourceMode },
@@ -3155,6 +3161,7 @@ function currentProjectPayload(name) {
 }
 
 function applyProjectPayload(p) {
+  rallySetup = p.auto_rally || null;
   els.tournament.value = p.tournament || "";
   els.player1.value = p.player1 || "";
   els.player2.value = p.player2 || "";
@@ -3168,6 +3175,7 @@ function applyProjectPayload(p) {
     start: c.start,
     end: c.end,
     trail: c.trail,
+    rally: c.rally,
     slowmo: c.slowmo !== false,
     // Migration: old projects stored clips without `video` (single-source) -> backfill.
     video: c.video || p.video || "",
@@ -3297,6 +3305,7 @@ function newProject() {
   brightnessAuto = false;
   sourceMode = {};
   sourceTrails = {};
+  rallySetup = null;
   sourceStats = {};
   sourceCrop = {};
   sourceTrim = {};
@@ -4106,6 +4115,7 @@ els.newRenderBtn.addEventListener("click", () => {
 // ---- Keyboard shortcuts --------------------------------------------
 document.addEventListener("keydown", (e) => {
   // Don't hijack while typing in inputs (incl. an inline-edited overlay label)
+  if ($("rallyDialog").open) return;
   const tag = (e.target.tagName || "").toLowerCase();
   if (tag === "input" || tag === "textarea" || tag === "select") return;
   if (e.target.isContentEditable) return;

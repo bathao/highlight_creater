@@ -1,6 +1,19 @@
 # Highlight Creator — Project Status
 
-## Current status · 2026-12-26 · Ball Trail and estimated Ball Speed
+## Current status · 2026-12-26 · Auto Rally beta
+
+**Pending user review.** Both QVinh exports passed technical checks. The user has not reviewed the cuts yet. The 95 detected events and their durations are estimates. Reopen `Rally_1214_QVinh_2-3_20261226_134146_dd3a47` in **Load saved project** to continue. See the [review checklist](TODO.md) and [local output files](AUTO_RALLY_PLAN.md#kiem-tra-qvinh).
+
+**Auto Rally · Full match** takes a fixed-camera singles match, game 1 start, playing area and four tabletop corners. Player zones are optional. **Analyze & Export** creates an editable project, original JSON report, rally CSV and **Full Rallies** MP4. It also creates a **Highlight** MP4 for rallies strictly longer than the selected play duration (default 8 seconds), reusing the encoded clips. Run `setup-rally.bat` on a new CUDA machine. See [Auto Rally usage, measurements and evaluation plan](AUTO_RALLY_PLAN.md).
+
+- With a measured project open, change the threshold to preview the qualifying count and choose **Export Highlight only** to render just those events from the current source. If none qualify, the full export remains available and no empty Highlight is produced.
+- At the default threshold, QVinh produced Full Rallies (95 events, 378.62 s) and Highlight (events 9, 52 and 79, 28.96 s). Both H.264/AAC files decoded successfully. The original CSV records the threshold and membership.
+- Local YOLO26s-Pose, BallTrack and optional audio feed a 10 Hz classifier. It can reuse compatible full-source tracks and completed one-minute scans. The six-window LLaVA-OneVision 9B experiment missed visible serves, so the app does not depend on a VLM.
+- The **Play** value is the estimated time between serve and rally end. Each clip retains the source timestamps and duration separately from editing handles. Save/Load preserves these values after trimming. The original measurements remain in `workspace/ball/rallies/` and `workspace/output/`.
+- The QVinh run starts at 01:32 and estimates 304.5 seconds of play. Checked CSV and JSON consistency, Chrome setup, cancellation, manual edits, saving, reloading and downloads. Chrome showed one qualifying event at 8.5 s and none at 9.7 s. A two-minute side-view HoangGia sample produced 11 clips. Detection quality and boundary errors still need independent manual labels.
+- 34 tests passed in `.venv-ball`, including strict duration filtering, shared encoding, empty and single-clip highlights, short serves, warm-up exclusion, silent video, occlusion, cache invalidation and preserving measurements on render failure.
+
+## Ball Trail and estimated Ball Speed
 
 Local ball tracking is available for full sources and individual highlight events. The app still works without the optional AI environment. See [Ball Trail setup, controls and benchmarks](BALL_TRAIL_PLAN.md) and [open tasks](TODO.md).
 
@@ -17,7 +30,7 @@ Local ball tracking is available for full sources and individual highlight event
 ### Verification and limits
 
 - The lighter Lime style was checked on red flooring and a blue table. The 1080p sample is stored locally in `workspace/ball/showcase/13-Soft-Lime.mp4`. The player and FFmpeg ignore the old dark-edge setting.
-- Rally ON/OFF detection remains an untested idea. Qwen3-VL currently selects the main table from a single source frame. Highlight boundaries are still set manually.
+- Auto Rally can generate event boundaries for a fixed-camera match. Qwen3-VL remains optional for selecting a table in the separate Ball Trail workflow.
 - All 23 tests passed in `.venv-ball`, including synthetic speed, cuts, missing points, hidden intervals, trimmed exports, replay and legacy trail behavior. Chrome checks covered speed-only display, reloading calibration and choosing scenes on a 16-scene video. Local FFmpeg samples 14 and 15 cover full playback, replay and carrying the same record across clips.
 - Ball Speed estimates image-plane motion using a scale near the table centre. Depth, camera motion and false detections can bias the result. No independent speed reference has been tested. See [the plan and calibration instructions](BALL_TRAIL_PLAN.md).
 - On the RTX 5060 Ti 16 GB, full-frame BallTrack processed 30 s of DJI footage in 35.1 s and 45 s in 50.8 s. Those measurements exclude export time. There is no fixed 30 s limit.

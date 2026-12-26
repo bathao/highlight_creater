@@ -190,6 +190,12 @@ class RenderJob:
     message: str = ""
     output_file: str = ""
     track_id: str = ""
+    rally_project: str = ""
+    rally_count: int = 0
+    # Auto Rally exports a second compilation from the same real-speed segments.
+    highlight_indices: List[int] = field(default_factory=list)
+    highlight_basename: str = ""
+    highlight_file: str = ""
     error: str = ""
 
     # internal
@@ -1192,7 +1198,9 @@ def run_job(job: RenderJob) -> None:
         has_music = job.music is not None and Path(job.music.path).is_file()
         music_weight = segs_total * 0.08 if has_music else 0.0
 
-        total = intro_weight + sum(real_weights) + sum(slow_weights) + concat_weight + music_weight
+        highlight_duration = sum(real_weights[i] for i in job.highlight_indices)
+        highlight_weight = highlight_duration * .05
+        total = intro_weight + sum(real_weights) + sum(slow_weights) + concat_weight + music_weight + highlight_weight
         if total <= 0:
             total = 1.0
         completed = 0.0
@@ -1203,6 +1211,7 @@ def run_job(job: RenderJob) -> None:
             return cb
 
         segments: List[Path] = []
+        real_segments: List[Path] = []
 
         # 1. Intro (skip if intro_seconds <= 0; e.g. single-clip exports)
         if job.intro_seconds > 0.05:
@@ -1228,6 +1237,7 @@ def run_job(job: RenderJob) -> None:
                         clip_has_audio(clip), need_audio,
                         stage_progress(clip.duration), crop_px=clip_crop_px(clip))
             segments.append(real_file)
+            real_segments.append(real_file)
             speed_peak = clip.speed_peak
             completed += clip.duration
 
@@ -1271,6 +1281,8 @@ def run_job(job: RenderJob) -> None:
             job.stage = "finalising"
             job.message = "Saving output..."
             shutil.move(str(segments[0]), str(video_target))
+            if job.highlight_indices:
+                real_segments[0] = video_target
         else:
             job.stage = "concat"
             job.message = "Stitching final video..."
@@ -1294,11 +1306,29 @@ def run_job(job: RenderJob) -> None:
             completed += music_weight
             Path(video_target).unlink(missing_ok=True)
 
+        job.output_file = out_name
+        if job.highlight_indices:
+            if job.cancel.is_set():
+                raise RuntimeError("Cancelled")
+            job.stage = "highlight"
+            job.message = "Stitching Highlight..."
+            selected = [real_segments[i] for i in job.highlight_indices]
+            highlight_name = f"{job.highlight_basename}_{ts}.mp4"
+            temp = TEMP_DIR / f"{job.job_id}_highlight.mp4"
+            if len(selected) == 1:
+                shutil.copyfile(selected[0], temp)
+            else:
+                concat_segments(selected, temp, highlight_duration, stage_progress(highlight_weight),
+                                job.cancel, list_prefix=f"{job.job_id}_highlight")
+            if job.cancel.is_set():
+                raise RuntimeError("Cancelled")
+            temp.replace(OUT_DIR / highlight_name)
+            job.highlight_file = highlight_name
+
         job.percent = 100.0
         job.status = "done"
         job.stage = "done"
         job.message = "Render complete."
-        job.output_file = out_name
 
     except Exception as e:  # noqa: BLE001
         if job.cancel.is_set():

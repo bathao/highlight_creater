@@ -27,7 +27,7 @@ from fastapi.responses import (
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import ball, ball_speed, render
+from . import auto_rally, ball, ball_speed, render
 
 ROOT = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = ROOT / "frontend"
@@ -89,7 +89,7 @@ async def index() -> HTMLResponse:
     html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
     # Cache-bust: append mtime as query string to JS/CSS so browsers
     # always fetch the latest version when files change.
-    for asset in ("app.js", "ball.js", "style.css"):
+    for asset in ("app.js", "ball.js", "rally.js", "style.css"):
         path = FRONTEND_DIR / asset
         if path.is_file():
             v = path.stat().st_mtime_ns  # ns: two edits within 1s still bust
@@ -456,7 +456,8 @@ async def output_stream(filename: str, request: Request):
 @app.get("/api/download/{filename}")
 async def download(filename: str):
     path = _safe_output_path(filename)
-    return FileResponse(path, filename=filename, media_type="video/mp4")
+    return FileResponse(path, filename=filename,
+                        media_type="text/csv" if path.suffix.lower()=='.csv' else "video/mp4")
 
 
 @app.post("/api/open-folder/{which}")
@@ -572,8 +573,71 @@ def get_track(key: str):
         raise HTTPException(404, str(exc)) from exc
 
 
+class RallySetup(TableCalibration):
+    video: str
+    highlight_seconds: float = Field(default=auto_rally.DEFAULT_HIGHLIGHT_SECONDS, ge=0, allow_inf_nan=False)
+    setup_frame: float = Field(ge=0, allow_inf_nan=False)
+    area: tuple[float, float, float, float]
+    players: list[tuple[float, float, float, float]] = Field(default_factory=list, max_length=2)
+    out_height: int = Field(default=0, ge=0, le=2160)
+    track_key: Optional[str] = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
+
+@app.post("/api/auto-rally")
+def start_rally(req: RallySetup):
+    source = _safe_source_path(req.video)
+    info = render.probe_video(source)
+    if req.start+.5 > info["duration"] or not req.start <= req.setup_frame < info["duration"]:
+        raise HTTPException(400, "Set game 1 start and choose a frame within the match.")
+    if req.out_height not in (0,720,1080,1440,2160) or len(req.players) not in (0,2):
+        raise HTTPException(400, "Check the output size and optional player zones.")
+    for l,t,r,b in [req.area,*req.players]:
+        if not (0<=l<r<=1 and 0<=t<b<=1 and r-l>=.04 and b-t>=.04):
+            raise HTTPException(400, "Draw larger rectangles inside the video.")
+    l,t,r,b = req.area
+    if not all(l<=x<=r and t<=y<=b for x,y in req.corners):
+        raise HTTPException(400, "Include the whole tabletop in the playing area.")
+    try:
+        ball_speed.pixels_per_metre(req.corners,(info['width'],info['height']))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    cfg = req.model_dump()
+    cfg.update(video=source.as_posix(),end=info['duration'],fps=info['fps'],has_audio=info['has_audio'])
+    if req.track_key:
+        try:
+            track = ball.load(req.track_key,source,0.,info['duration'])
+            if track.get('region') and tuple(track['region']) != req.area:
+                cfg['track_key'] = None
+        except ValueError:
+            cfg['track_key'] = None
+    if not ball.PYTHON.exists() or not (ball.STORE/'models'/'yolo26s-pose.pt').exists():
+        raise HTTPException(400, "Run setup-rally.bat first.")
+    if not ball.LOCK.acquire(blocking=False):
+        raise HTTPException(409, "Ball tracking or rally analysis is already running.")
+    try:
+        job = render.RenderJob(uuid.uuid4().hex[:12],source,[],.5,0,'','','',out_height=req.out_height)
+        render.register_job(job)
+        threading.Thread(target=auto_rally.run,args=(job,cfg,PROJ_DIR),daemon=True).start()
+    except Exception:
+        ball.LOCK.release()
+        raise
+    return {"job_id":job.job_id}
+
+
+class RallyMeasurement(BaseModel):
+    id: int
+    serve: float
+    finish: float
+    duration: float
+    confidence: str
+    reason: str
+    ball_samples: int
+    audio_onsets: int
+
+
 # Projects: save / load / list / delete
 class ProjectClip(BaseModel):
+    rally: Optional[RallyMeasurement] = None
     trail: Optional[Trail] = None
     start: float
     end: float
@@ -587,6 +651,7 @@ class ProjectClip(BaseModel):
 
 
 class ProjectPayload(BaseModel):
+    auto_rally: Optional[dict] = None
     name: str
     tournament: str = ""
     player1: str = ""
@@ -986,6 +1051,10 @@ def _job_payload(job: render.RenderJob) -> dict:
         "message": job.message,
         "output_file": job.output_file,
         "track_id": job.track_id,
+        "rally_project": job.rally_project,
+        "rally_count": job.rally_count,
+        "highlight_count": len(job.highlight_indices),
+        "highlight_file": job.highlight_file,
         "error": job.error,
     }
 

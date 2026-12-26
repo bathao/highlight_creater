@@ -947,6 +947,38 @@ input[type="range"] {
 #trailImage { display: block; width: min(80vw,960px); touch-action: none; cursor: crosshair; margin: 12px 0; }
 #trailDialog .trail-row { display: flex; align-items: center; gap: 10px; }
 #trailDialog [hidden] { display: none; }
+
+/* Full-match rally setup and results */
+#rallyOpen { width: 100%; margin-top: 9px; color: #78ecdf; background: #102d36; border-color: #226062; }
+#rallyJob { margin-top: 8px; padding: 10px; border-radius: 8px; background: #101a2e; }
+#rallyJob progress { width: 100%; accent-color: #68ecdb; }
+#rallyStatus { display: block; overflow-wrap: anywhere; margin: 4px 0 8px; }
+#rallyJob a { display: inline-block; font-size: 12px; color: #78ecdf; margin: 5px 6px 0 0; text-transform: none; }
+#rallyDialog { margin: auto; width: min(94vw,1040px); padding: 18px 22px; background: #10192a;
+  border-radius: 16px; border: 1px solid #344562; color: #eef4ff; }
+#rallyDialog::backdrop { background: #050912d6; }
+#rallyDialog .rally-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+#rallyDialog .rally-line:first-child { margin-top: 0; }
+#rallyDialog .rally-line:last-child { border-top: 1px solid #2d3c54; padding-top: 12px; margin-bottom: 0; }
+#rallyDialog small { color: #b7c7dc; }
+#rallyDialog label { margin: 0; font-size: 13px; }
+#rallyHeight, #rallyClose { margin-left: auto; width: auto; }
+#rallyDialog #rallyStart, #rallyDialog #rallyThreshold { width: 116px; font-variant-numeric: tabular-nums; color: white;
+  background: #090f1a; border: 1px solid #436079; border-radius: 7px; padding: 6px 9px; }
+#rallyDialog #rallyThreshold { width: 80px; }
+#rallyDialog #rallyThreshold:invalid { border-color: #fe8686; }
+#rallyDialog strong { color: #78ecdf; font-size: 13px; }
+#rallyDialog [hidden] { display: none; }
+#rallyCanvas { display: block; background: #050912; margin: 12px auto; max-width: 100%; touch-action: none; cursor: crosshair; }
+#rallyTime { flex: 1; accent-color: #60dec9; min-width: 100px; }
+#rallyClock { font-variant-numeric: tabular-nums; font-size: 13px; }
+#rallyTools button[aria-pressed="true"] { background: #103f44; color: #94fff0; border-color: #39ac99; }
+#rallyTools .marked::before { content: "✓ "; color: #aff9cf; }
+#rallyClear { margin-left: auto; }
+#rallyDialog #rallyHelp { color: #d6ff8c; display: block; min-height: 20px; }
+.rally-length { color: #78ecdf; display: block; font: 10px "Segoe UI",sans-serif; white-space: nowrap; }
+#rallyJob [hidden] { display: none; }
+
 #speedControls { margin-top: 12px; border-top: 1px solid #29354b; padding-top: 10px; }
 #speedControls label { display: flex; gap: 6px; align-items: center; font-size: 13px; margin: 0; }
 #showSpeed { accent-color: #d6ff4d; width: auto; margin: 0; }

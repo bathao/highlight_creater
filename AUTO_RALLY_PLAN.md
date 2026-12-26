@@ -1,0 +1,129 @@
+# Auto Rally · Kế hoạch cắt gọn một trận bóng bàn
+
+**26/12/2026 · Bản beta đã chạy trọn trận QVinh.** Phạm vi là đánh đơn, một file gốc, camera cố định bên hông hoặc xéo từ phía sau người chơi. Toàn bộ phân tích và xuất video chạy trên máy. Các mục 1–6 bên dưới ghi lại thiết kế và mục tiêu kiểm chứng, bao gồm cả những phần còn phải thử thêm.
+
+<a id="kiem-tra-qvinh"></a>
+## Bản QVinh chờ xem lại
+
+**Người dùng chưa kiểm chứng chất lượng cắt.** Đã kiểm tra kỹ thuật và giải mã cả hai video. Số pha và thời lượng bên dưới là kết quả tự động. Có thể tiếp tục từ **Load saved project** → `Rally_1214_QVinh_2-3_20261226_134146_dd3a47` mà không cần chạy lại AI.
+
+Các tệp sau được lưu trên máy và nằm ngoài Git.
+
+- [Full Rallies · 95 pha](workspace/output/Full_Rallies_1214_QVinh_2-3_20261226_134146_dd3a47_20261226_134315.mp4)
+- [Highlight · 3 pha trên 8 giây](workspace/output/Highlight_over_8s_1214_QVinh_2-3_20261226_134146_dd3a47_20261226_134315.mp4)
+- [Bảng thời lượng và các pha được chọn](workspace/output/Rally_1214_QVinh_2-3_20261226_134146_dd3a47.csv)
+
+Khi xem lại, đối chiếu pha #93 được đánh dấu `review` tại 22:21,1–22:23,5 trên video gốc. Kiểm tra thêm đầu và cuối các pha #9, #52, #79 cùng những pha sát ngưỡng 8 giây.
+
+## Cách dùng bản hiện tại
+
+1. Trên máy mới có NVIDIA CUDA, FFmpeg và uv, chạy `setup-rally.bat` để cài BallTrack và YOLO26s-Pose. Máy thử nghiệm đã có sẵn môi trường. Mở app qua `start.bat`, chọn video rồi **Auto Rally · Full match**.
+2. Nhập **Game 1 start** hoặc tua rồi chọn **Set from frame**. Có thể tua tiếp để chọn khung vẽ mà vẫn giữ mốc game 1. Kéo **Area** bao gồm bàn và hai người. Bấm bốn góc theo chu vi, hai góc đầu cùng cạnh dài. Nếu có nhiều bàn sát nhau, có thể vẽ thêm hai vùng đứng bằng **Players**.
+3. Đặt ngưỡng **Highlight** theo giây, mặc định **8**. Chọn **Analyze & Export**. Hệ thống quét từ mốc đã chọn, lưu project và số đo rồi dựng video ở tốc độ gốc, mặc định tối đa 1080p. Có thể đóng tab khi server còn chạy. Nếu hủy, chạy lại cùng nguồn, mốc, Area và dữ liệu tracking để dùng lại các khối đã quét xong.
+4. Tải **Full Rallies** để xem mọi pha đã phát hiện theo thứ tự trận đấu. **Highlight** chỉ ghép những pha có thời lượng chơi lớn hơn ngưỡng. Một pha dài đúng 8 giây bị loại ở ngưỡng 8 dù clip có thêm đệm. Nếu không có pha đạt ngưỡng, chỉ xuất Full Rallies và báo số pha phù hợp bằng 0. Hai video dùng chung các đoạn đã mã hóa.
+5. Chọn **Open project** hoặc **Load saved project** để mở toàn bộ event. Trong **Auto Rally**, thay đổi ngưỡng để xem ngay số pha đủ dài trong project hiện tại. Bấm **Export Highlight only** để xuất riêng các pha đã đo của nguồn đang xem theo thứ tự và điểm cắt hiện tại, không phân tích lại. Có thể dùng tính năng này với project Auto Rally cũ. Nút bị khóa khi không có pha nào phù hợp.
+6. **Rally CSV** lưu bảng thời lượng tại lần chạy **Analyze & Export**. Cột `highlight_over_s` ghi ngưỡng, `in_highlight` bằng 1 nếu pha có trong Highlight và 0 nếu bị loại. Xuất riêng Highlight với ngưỡng khác giữ nguyên CSV gốc. Project lưu ngưỡng ở `auto_rally.highlight_seconds`.
+
+### Thời lượng từng rally
+
+- `clips[i].rally.serve` là thời điểm ước tính bắt đầu động tác giao. `finish` là thời điểm ước tính pha đã ngã ngũ, sau khi xem tiếp để xác nhận. Cả hai tính bằng giây từ đầu file raw. `duration = finish - serve` được lưu ngay khi phân tích, độc lập với độ dài clip. Mỗi pha có `id`, `reason`, `confidence` và số mẫu tín hiệu hỗ trợ.
+- **Play** trong danh sách event hiển thị thời lượng pha. Rê chuột để xem mốc gốc. Dấu * gợi ý kiểm tra biên. `clip.start` và `clip.end` là điểm dựng, có thể đệm 0,45 giây trước và 0,30 giây sau. Chỉnh điểm dựng, đổi thứ tự hoặc bật replay không tính lại số đo. Ví dụ pha đầu QVinh giao lúc 94,1 giây, kết thúc lúc 95,7 giây, chơi 1,6 giây và clip dài 2,35 giây.
+- `workspace/projects/<tên>.json` là bản chỉnh sửa được. `workspace/ball/rallies/<tên>.json` giữ bản phân tích gốc. `workspace/output/<tên>.csv` giữ `rally_id`, `serve_s`, `finish_s`, `rally_duration_s`, các biên và độ dài clip ban đầu, mức tin cậy và lý do. Các tệp này có ngay cả khi dựng video bị gián đoạn sau khi phân tích xong.
+
+### Đã kiểm tra và giới hạn
+
+- `tracking/rally_worker.py` quét tư thế, bóng và âm thanh nếu có, lưu từng khối 60 giây. Nếu có track toàn nguồn phù hợp thì dùng lại. `tracking/rally.py` ghép dữ liệu trước khi xác định biên trên lưới 0,1 giây. `backend/auto_rally.py` lưu kết quả và xuất video. `frontend/rally.js` quản lý màn hình thiết lập và tiến độ. Không cần chạy Ball Speed hoặc Video Studio V3.
+- QVinh từ **01:32** với hai người được gán tự động cho **95 đoạn**. Tổng thời lượng chơi ước tính **304,5 giây**, trung bình **3,21 giây**, trung vị **2,8 giây**. Pha dài nhất #52 từ **12:42,3** đến **12:52,0** dài **9,7 giây**. **Full Rallies** dài **06:18,62**. **Highlight** trên 8 giây gồm #9 (8,4 giây), #52 (9,7 giây) và #79 (8,5 giây), tổng 26,6 giây chơi và **28,96 giây** video sau khi đệm, mã hóa và ghép. Cả hai file 1080p H.264/AAC đã qua kiểm tra giải mã.
+- Góc ngang HoangGia thử đoạn 08:20–10:20 cho 11 đoạn. Thử LLaVA-OneVision-2.5-9B cục bộ trên sáu đoạn QVinh cho nhãn thiếu ổn định, bỏ sót giao bóng, nên chưa bật VLM.
+- Chưa có bộ mốc chuẩn độc lập để báo độ chính xác. Độ phân giải 0,1 giây của phép lấy mẫu không đảm bảo sai số 0,1 giây. Pha rất ngắn, bóng bị che, bóng ở bàn khác, người đi ngang hoặc chuyền bóng giữa các pha có thể gây sót, nhầm hoặc lệch biên. Cần đánh giá thêm theo mục 5.
+
+## 1. Trải nghiệm mong muốn
+
+1. **Chọn mốc bắt đầu game 1.** Mở file full match trong **Auto Rally**. Tua đến sau khi khởi động, ngay trước lần giao chính thức đầu tiên, rồi bấm **Set game 1 start** hoặc nhập thời gian. Hiển thị mốc trên timeline và cho phép chỉnh từng khung hình. Chỉ yêu cầu một mốc cho cả trận. Người dùng có thể chọn 00:00 nếu clip bắt đầu ngay lúc thi đấu.
+2. **Khoanh Area.** Mở mặc định ở khung vừa chọn. Khoanh cả bàn, vùng bóng bay và chỗ hai người lùi ra xa. Nếu bàn bị che, có thể tua tìm khung rõ hơn mà vẫn giữ nguyên mốc bắt đầu.
+3. **Chọn bốn góc bàn.** Đánh dấu theo chu vi, bắt đầu bằng cạnh dài. Dùng lại thông tin đã lưu nếu đúng nguồn và góc máy.
+4. **Chọn hai người nếu cần.** App tự đề xuất một người ở mỗi đầu bàn từ các khung gần mốc đã chọn. Khi có người đứng cạnh hoặc bàn sát nhau, có thể bấm vào hai người hoặc khoanh hai vùng đứng để sửa. Có thể bỏ qua bước này. Không yêu cầu cả hai có mặt ở khung đầu file hoặc đứng yên trong vùng suốt trận.
+5. **Analyze & Export.** Bấm một lần. App tự tìm giao bóng đầu tiên, theo dõi qua các game, bỏ thời gian nghỉ và đổi sân, nhận lại hai phía sau khi đổi sân, tìm pha cuối rồi bỏ phần thu dọn sau trận. Không yêu cầu mốc kết thúc, chọn lại người hay duyệt từng pha.
+
+Kết quả gồm Full Rallies, Highlight khi có pha đủ dài, project mới với mỗi pha là một event chỉnh được, CSV và JSON chứa mốc gốc, mức tin cậy và lý do cắt. Giữ nguyên source và project đang có. Mặc định giữ tiếng gốc và tốc độ thật, không thêm intro, hiệu ứng chuyển cảnh, replay, bảng tốc độ hay vệt bóng.
+
+### Ý nghĩa mốc bắt đầu
+
+- Lưu `match_start` theo thời gian tuyệt đối của file gốc. Đây là giới hạn sớm nhất cho phân tích và xuất. Tách riêng `setup_frame` để chọn khung vẽ. Không tự đổi From / To của tính năng xuất nguồn.
+- Bỏ toàn bộ hình và âm thanh trước mốc, kể cả khi khởi động có những đường bóng giống hệt thi đấu. Khởi tạo lại trạng thái người, bóng và âm thanh tại mốc này. Nếu dùng cache toàn nguồn, chỉ đọc dữ liệu trong phạm vi cho phép.
+- Nếu mốc sớm vài giây, tự tìm lần giao đầu tiên và bỏ phần chờ. Nếu mốc rơi giữa pha, giữ phần nhìn thấy từ mốc và đánh dấu thiếu đầu. Không lùi vào đoạn khởi động để lấy đệm.
+
+### Video thử nghiệm chính · QVinh
+
+- File raw do người dùng chọn là `D:\Table Tennis Video\2026\Match\1214_QVinh_2-3.MP4`. Video HEVC 2688 × 1512, 50 fps, âm thanh AAC stereo 48 kHz. Thời lượng file 23:15,904.
+- **Mốc game 1 do người dùng xác nhận là 01:32,000** (`match_start = 92.0` giây trên file gốc, khung số 4600 nếu đếm từ 0). Loại hẳn khoảng [00:00, 01:32) khỏi phân tích, thống kê và bản xuất. Còn 21:43,904 để tìm các pha đến cuối file. Đây là cấu hình riêng của trận QVinh.
+- Đề xuất `setup_frame = 92.0` giây. Bàn chính ở giữa, góc máy xéo từ sau người áo xanh, đối diện là người áo đen đỏ. Có nhiều bàn khác ở hai bên và phía sau. Chọn Area đủ rộng cho hai người di chuyển và dùng vị trí bàn chính để tránh bám nhầm bàn bên cạnh.
+- Đối chiếu thủ công qua các khung hình mẫu. Khoảng 01:34,2–01:34,6 người phía xa tung bóng giao. Pha đầu ngắn, đến 01:38 người áo xanh đã rời vị trí. Bản thử phải giữ trọn cú giao này, kể cả khi đổi khung vẽ bàn sang thời điểm muộn hơn. Đây là quan sát để kiểm thử, không gán cứng thời điểm cắt vào thuật toán.
+
+### Phạm vi tham khảo từ Video Studio V3
+
+Thiết kế và kiểm thử mới logic phát hiện giao bóng, phân đoạn rally và chốt biên trong Highlight Creator. Chỉ đọc `video_studio_v3` để tham khảo. Tên hàm, mô tả tính năng và kết quả Auto Trim, Rally Detection hoặc Auto Score bên đó chưa được xác nhận cho bài toán này. Không dùng làm chuẩn gán nhãn, không gọi dịch vụ V3, không phụ thuộc project V3 khi chạy. Có thể thử trọng số LLaVA-OneVision-2.5-9B sẵn có qua đường dẫn cấu hình độc lập.
+
+## 2. Quy ước cắt
+
+| Tình huống | Mốc giữ |
+|---|---|
+| Giao bóng bình thường | Từ ngay trước động tác tung bóng hoặc khởi động giao rõ ràng. Bỏ thời gian đứng chờ, lau tay, nhồi bóng. |
+| Giao hỏng, giao ăn điểm, đỡ hỏng ngay | Giữ dù chỉ có một cú chạm vợt. Không đặt số lượt bóng qua lưới tối thiểu. |
+| Giao lại vì chạm lưới | Giữ lần giao thật như một đoạn riêng. Không suy diễn có điểm hay không. |
+| Đánh hụt, vào lưới, ra ngoài, nảy hai lần | Giữ đến khi thấy kết quả. Không cắt tại cú đánh cuối nếu bóng còn đang bay. |
+| Lượm bóng, đổi sân, hội ý, nghỉ giữa set, chuyền bóng về cho người giao | Loại khỏi bản ghép. Nhận lại hai vị trí ở hai đầu bàn khi người chơi quay lại. |
+| Mất dấu, che khuất, lốp bóng cao | Giữ liên tục khi tư thế hoặc các lần đánh tiếp theo xác nhận cùng pha. |
+| File bắt đầu hoặc kết thúc giữa pha | Giữ phần nhìn thấy, đánh dấu thiếu đầu hoặc cuối. |
+
+Đệm tối đa 0,45 giây trước động tác giao và 0,30 giây sau kết quả. Mốc lưu theo thời gian gốc của video. Không giữ trùng khung khi hai đoạn đệm chồng nhau.
+
+## 3. Tín hiệu và mô hình
+
+- **Bàn và Area.** Suy ra hai cạnh cuối bàn, trục dọc, vị trí lưới và hai phía A/B. Với góc xéo, dùng hướng dọc bàn trên ảnh và vùng đứng theo phối cảnh. Không áp dụng phép chiếu mặt bàn cho chân người hoặc bóng trên không như thể chúng nằm trên mặt bàn.
+- **Hai người chơi.** Thử YOLO26s-pose đã huấn luyện sẵn trên ảnh cắt từ Area, khoảng 8–12 mẫu/giây. So với YOLO26n-pose trên cùng tập thử. Khi người phía xa quá nhỏ, thử cắt riêng vùng phía xa. Dùng hông, vai, khuỷu, cổ tay, vị trí theo thời gian và độ tin cậy. Không coi cổ tay là vị trí chính xác của vợt. Gán theo phía bàn và sự liên tục của chuyển động. Chỉ thêm ByteTrack nếu thử nghiệm cho thấy thường xuyên nhầm người hoặc người đi ngang. Không cần nhận diện danh tính.
+- **Bóng.** Dùng BallTrack trên video sạch ở tốc độ khung hình gốc trong bản đối chứng. Ưu tiên cache khớp file, khoảng thời gian, vùng và model. Đọc thời gian, x/y, độ tin cậy, nhóm quỹ đạo và cờ nội suy. Tìm chuyển động từ vùng tay vào bàn, đổi hướng gần hai đầu, dấu hiệu nảy và quỹ đạo rời bàn. Tách bóng bàn bên cạnh theo Area, bàn và tương quan với người chơi. Không cần vẽ vệt trước khi phân tích. Không dùng ngưỡng km/h để xác định đang chơi.
+- **Âm thanh.** Tìm đỉnh âm ngắn, thử phân biệt chạm vợt, nảy bàn và tạp âm qua thời điểm, phổ và tương quan hình ảnh. Đo độ lệch âm thanh so với hình nếu có. Hạ trọng số nếu ồn, bỏ tín hiệu khi không có audio. Không dùng riêng âm thanh để mở pha vì nhiều bàn cùng chơi.
+- **Điểm mơ hồ.** Đọc lại đoạn ngắn quanh biên ở FPS gốc, thử crop cục bộ và detector dự phòng nếu cần. Thử LLaVA-OneVision-2.5-9B trên các đoạn khó phân biệt giao bóng với nhồi bóng hoặc cứu bóng với đi lượm bóng. So sánh cùng tập thử khi bật và tắt VLM. Chỉ giữ nếu giảm lỗi với chi phí xử lý chấp nhận được. Khi VLM trả về chưa rõ, tự tiếp tục bằng các tín hiệu còn lại.
+
+## 4. Ghép tín hiệu theo thời gian
+
+Bắt đầu với bộ quy tắc có thể giải thích được, đọc cả trước và sau thời điểm đang xét. Mỗi 100 ms lưu tín hiệu quan sát và độ tin cậy riêng. Thiếu dữ liệu là trạng thái chưa biết.
+
+1. **Nghỉ → Sẵn sàng.** Hai phía có người vào vị trí, hướng vận động phù hợp. Một người bị che ngắn hạn vẫn được giữ nếu trước và sau đó cùng vị trí. Cho phép đi thẳng vào pha khi file bắt đầu muộn.
+2. **Sẵn sàng → Giao.** Dò cả hai phía. Tìm tay đưa bóng lên, thay đổi thân trên, vung tay và bóng rời vùng giao. Khi bóng bị che, kết hợp cử động đặc trưng với âm thanh hoặc phản ứng của người nhận. Xác nhận sau rồi truy ngược về đầu động tác.
+3. **Giao → Đang chơi hoặc Kết thúc.** Phân biệt giao ngắn với nhồi bóng, chuyền bóng và vung vợt thử. Một lần giao rõ ràng có thể kết thúc ngay. Với rally dài, dùng chuỗi chuyển động bóng, phản ứng luân phiên và tiếng chạm phù hợp. Không buộc mọi dấu hiệu đồng thời xuất hiện.
+4. **Đang chơi → Chờ xác nhận kết thúc.** Xét bóng rời vùng có thể trả, dừng ở lưới, nảy lần hai, đánh hụt, người chơi thả lỏng hoặc quay đi. Mất dấu một mình không đủ kết luận. Quan sát thêm khoảng 0,8–1,5 giây, kéo dài nếu có dấu hiệu cứu bóng. Trở lại đang chơi nếu có cú đánh tiếp nối.
+5. **Chốt biên.** Tua ngược từ lúc xác nhận về đúng thời điểm kết quả đã rõ. Khoảng chờ xác nhận không đi vào video xuất. Nếu gặp động tác giao mới, tách hai pha ngay cả khi nghỉ rất ngắn. Không nối hai đoạn chỉ vì khoảng cách nhỏ.
+6. **Kiểm tra tự động.** Xét lại khoảng nghỉ có dấu hiệu giao bị bỏ sót và đoạn dài bất thường có thể chứa hai pha. Nếu còn mơ hồ, ưu tiên giữ phần có bằng chứng chơi, đánh dấu để kiểm tra tùy chọn. Không xuất video trắng hoặc báo thành công nếu không tìm thấy pha nào.
+
+## 5. Lộ trình và tiêu chí hoàn thành
+
+| Mốc | Việc thực hiện | Đầu ra kiểm chứng |
+|---|---|---|
+| A · Chuẩn đối chiếu | Lấy mẫu video raw liên tục, có cả thời gian chết. Đánh dấu bắt đầu tung bóng, chạm giao, kết thúc thực và khoảng nghỉ. Bao gồm giao hỏng, bóng bổng, người che bóng, đổi sân, tiếng bàn khác. | Bộ mốc đối chiếu nội bộ cho cả hai góc. Các clip người dùng đã chọn chỉ là gợi ý, không phải danh sách đầy đủ. |
+| B · Bản thử ngoại tuyến | Dùng cùng đoạn so sánh bóng đơn thuần, bóng + pose, bóng + pose + âm thanh. Thử thêm pose + âm thanh khi bóng bị che. Chưa cần UI. | MP4 ghép thử, JSON mốc, bảng số pha sót, pha giả, lỗi cắt đầu/đuôi, thời gian chạy và bộ nhớ. |
+| C · Hoàn thiện biên | Sửa lỗi trên bộ phát triển, chạy trọn trận. Chốt ngưỡng rồi kiểm tra trên trận khác, tách theo trận thay vì chia ngẫu nhiên các frame. | Báo cáo riêng cho từng góc máy, kiểm tra toàn bộ khoảng đổi sân và giao ngắn. |
+| D · Tối ưu | Thử quét rẻ bằng pose + chuyển động + audio rồi chạy BallTrack ở vùng nghi có bóng, có đệm và quét bù. So với bản chạy toàn trận trước khi chọn mặc định. | So sánh số pha giữ được với chi phí xử lý. Chia đoạn 30–60 giây có chồng lấn, duy trì trạng thái, bỏ trùng, lưu tiến độ để tiếp tục khi gián đoạn. |
+| E · Tích hợp | Thêm màn hình Auto Rally, tiến độ, Cancel, Resume, tạo project mới và tự render. | Từ một lần bấm đến file MP4 và project mở lại được. Không thay đổi các chỉnh sửa có sẵn. |
+
+**Các trận dự kiến.** Chạy thử đầu tiên trên QVinh từ 01:32. Bổ sung `1024_HoangGia_1-3.MP4` (ngang, 20 phút 25 giây) và `1202_Loi_3-1(2).MP4` (xéo, 21 phút 30 giây). Dành `0922_QuocHung_0-3.MP4` và `1214_TrongNghia_2-3.MP4` để kiểm tra độc lập. Kiểm tra lại góc và độ cố định trước khi chốt bộ thử. Mục tiêu ban đầu ít nhất 50 pha mỗi kiểu góc trên tập kiểm tra, bổ sung trận nếu thiếu. Gắn nhãn chuẩn chỉ là công việc phát triển, không yêu cầu người dùng gắn nhãn cho trận mới.
+
+**Mục tiêu thử nghiệm, chưa phải kết quả.** Ghép một-một pha dự đoán với pha thật khi phần thời gian giao nhau chia cho hợp ít nhất 0,5. Đếm riêng lỗi gộp, tách và giao ngắn. Báo cả số lượng và tỷ lệ cho từng góc.
+
+- Giữ ít nhất 98% số pha thật. Ít nhất 97% số đoạn xuất là pha thật.
+- Ít nhất 95% pha ghép đúng giữ trọn từ đầu động tác giao đến khi thấy kết quả. Đếm riêng cú giao bị mất và đuôi bị cắt sớm. Báo sai lệch biên trung vị và phân vị 95.
+- Loại tối thiểu 98% tổng thời lượng ngoài pha sau khi trừ phần đệm cho phép. Kiểm tra riêng thời lượng lượm bóng và đổi sân còn sót, mục tiêu bằng 0.
+- Kiểm tra file có vài phút đầu trống người và khởi động như thi đấu thật. Yêu cầu không lọt hình hoặc âm thanh trước mốc, giữ cú giao đầu, tự bắt lại pha đầu sau mỗi lần đổi sân, giữ trọn pha cuối, bỏ thời gian thu dọn. Tua khung vẽ bàn sang sau cú giao không được làm mất pha đầu. Chạy thử cả khi bỏ qua chọn người và khi tắt hoàn toàn Video Studio V3.
+- Kiểm tra ở chế độ không audio, góc xéo bị che, pha qua ranh giới chia đoạn, hủy và chạy tiếp, nguồn 50 và 59,94 fps. Theo dõi thời gian xử lý, RAM và VRAM. Không suy rộng số đo clip ngắn thành cam kết thời gian full match.
+
+## 6. Điểm tích hợp trong repo
+
+- `tracking/worker.py` và `tracking/trajectory.py` cung cấp dữ liệu bóng. Tách phân tích người, âm thanh và logic cắt thành các module độc lập. Dùng phiên bản model và cấu hình vùng để xác định cache. Không chạy lại detector chỉ vì thay đổi đệm.
+- `backend/main.py` nhận yêu cầu Auto Rally và tạo job. Lưu mốc game 1, khung vẽ, Area, bốn góc bàn và hai vùng người chơi tùy chọn theo nguồn. Tách phần dựng dùng chung với `/api/render` để backend tự động tiếp tục sau phân tích ngay cả khi đóng tab. Khi chạy tiếp, kiểm tra lại source và cấu hình. Nếu đổi mốc bắt đầu, tính lại danh sách pha và loại mọi kết quả trước mốc mới.
+- `frontend/app.js` và `frontend/index.html` hiển thị kết quả theo cấu trúc clips hiện tại, đưa cả danh sách vào một lần. Hỗ trợ sửa I/O thủ công sau khi đã xuất. Dữ liệu phân tích nguồn độc lập với vệt và tốc độ hiển thị trên event.
+- `backend/render.py` ghép theo thứ tự thời gian và giữ tiếng gốc. Tắt slow motion và intro cho bản tự động. Kiểm tra đồng bộ âm thanh tại các điểm cắt.
+
+## Tài liệu tham khảo
+
+[YOLO Pose](https://docs.ultralytics.com/tasks/pose/) cung cấp mô hình có sẵn để thử trên hai người chơi. [Nghiên cứu về mốc bắt đầu rally](https://www.jstage.jst.go.jp/article/ieejeiss/142/2/142_170/_article/-char/en) phân tích tư thế người giao. [TTLab](https://github.com/EtwasJonas/TTLab) mô tả phối hợp chuyển động, âm thanh và tracking. Đây là các hướng tham khảo, không phải kết quả đo trên video của dự án.
