@@ -148,12 +148,6 @@ def write_overlay(path, source, clip, width, height, crop, factor, fps):
     bgr = color[4:6]+color[2:4]+color[:2]
     alpha = round(255*(1-style['opacity']/100))
     radius = style['width'] * height / 2160
-    outlined = style.get('outline', False)
-    # Put the dark stroke below every color segment, so joins stay continuous.
-    border = 0 if outlined else 0.55
-    edge_alpha = round(255*(1-.8*style['opacity']/100))
-    edge = (f'Style: Edge,Arial,12,&H{edge_alpha:02X}201610,&H00000000,'
-            '&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1\n') if outlined else ''
     duration = style['ms'] / 1000
     boundaries = sorted([*data.get('cuts', []), *(a for a, _ in style.get('hidden', []))])
 
@@ -170,8 +164,8 @@ PlayResY: {height}
 ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Trail,Arial,12,&H{alpha:02X}{bgr},&H00000000,&HA0201610,&H00000000,0,0,0,0,100,100,0,0,1,{border},0,7,0,0,0,1
-{edge}[Events]
+Style: Trail,Arial,12,&H{alpha:02X}{bgr},&H00000000,&HFF000000,&HFF000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1
+[Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     with path.open('w', encoding='utf8') as out:
@@ -195,16 +189,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 dx, dy = x-px, y-py
                 distance = math.hypot(dx,dy)
                 if distance > .3:
-                    ux, uy = dx/distance, dy/distance
-
-                    def strip(left, right, overlap):
-                        # Offset along the normal. ASS drawing mode p3 uses quarter pixels.
-                        poly = [(px-uy*left-ux*overlap, py+ux*left-uy*overlap),
-                                (x-uy*left, y+ux*left), (x-uy*right, y+ux*right),
-                                (px-uy*right-ux*overlap, py+ux*right-uy*overlap)]
-                        return 'm ' + ' l '.join(f'{round(a*4)} {round(b*4)}' for a,b in poly)
-
-                    coordinates = strip(radius, -radius, .35 if outlined else radius*.3)
+                    # A small overlap avoids gaps without adding a visible stroke.
+                    overlap = .35 * height / 1080
+                    px -= dx * overlap / distance
+                    py -= dy * overlap / distance
+                    u, v = radius*dx/distance, radius*dy/distance
+                    poly = [(px-v,py+u), (x-v,y+u), (x+v,y-u), (px+v,py-u)]
+                    coordinates = 'm ' + ' l '.join(f'{round(a*4)} {round(b*4)}' for a,b in poly)
                     end = t+duration*factor
                     next_boundary = bisect_right(boundaries, stamp)
                     if next_boundary < len(boundaries):
@@ -213,11 +204,5 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     tags = (rf'{{\an7\pos(0,0)\clip({round(ox)},{round(oy)},{round(width-ox)},{round(height-oy)})'
                             rf'\fad(0,{fade_ms})\p3}}')
                     timing = f'{_clock(t)},{_clock(end)}'
-                    if outlined:
-                        # Only outline the sides. A border around every link makes
-                        # dark crossbars at the joints as the trail fades.
-                        outer = radius + 1.5*height/1080
-                        sides = strip(outer, radius, .5) + ' ' + strip(-radius, -outer, .5)
-                        out.write(f'Dialogue: 0,{timing},Edge,,0,0,0,,{tags}{sides}\n')
-                    out.write(f'Dialogue: {int(outlined)},{timing},Trail,,0,0,0,,{tags}{coordinates}\n')
+                    out.write(f'Dialogue: 0,{timing},Trail,,0,0,0,,{tags}{coordinates}\n')
             previous = (x,y,group,stamp)

@@ -25,7 +25,7 @@ from fastapi.responses import (
     StreamingResponse,
 )
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field
 
 from . import ball, render
 
@@ -505,20 +505,11 @@ class Trail(BaseModel):
     key: str = Field(pattern=r"^[0-9a-f]{64}$")
     enabled: bool = True
     replay: bool = False
-    color: str = Field(default="#ccff00", pattern=r"^#[0-9a-fA-F]{6}$")
+    color: str = Field(default="#d6ff4d", pattern=r"^#[0-9a-fA-F]{6}$")
     width: int = Field(default=7, ge=1, le=12)
-    opacity: int = Field(default=100, ge=10, le=100)
+    opacity: int = Field(default=90, ge=10, le=100)
     ms: int = Field(default=180, ge=50, le=500)
-    outline: bool = True
     hidden: list[tuple[float, float]] = Field(default_factory=list, max_length=128)
-
-    @model_validator(mode="before")
-    @classmethod
-    def preserve_legacy_style(cls, data):
-        # Previously saved styles always included all four visual settings.
-        if isinstance(data, dict) and "outline" not in data and {"color", "width", "ms", "opacity"} <= data.keys():
-            return {**data, "outline": False}
-        return data
 
 
 class TrackRequest(BaseModel):

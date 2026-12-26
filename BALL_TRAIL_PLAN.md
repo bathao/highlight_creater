@@ -4,7 +4,9 @@
 
 ## Dùng ngay
 
-**Mặc định cho vệt mới** là xanh chanh `#CCFF00`, rộng 7 px ở 1080p, độ đậm 100%, đuôi 180 ms và viền tối 1,5 px mỗi bên. Nút **Lime** áp dụng các thông số này cho vệt đang chỉnh, kể cả vệt cũ, không cần chạy lại AI. Bỏ chọn **Dark edge** nếu muốn tắt viền. Các project đã lưu giữ nguyên kiểu vệt cho đến khi bạn thay đổi.
+**Mặc định cho vệt mới** là xanh chanh nhạt `#D6FF4D`, rộng 7 px ở 1080p, độ đậm 90% và đuôi 180 ms. Cả bản xem trước và video xuất đều bỏ viền tối, kể cả khi mở project cũ. Các vệt đã lưu giữ màu và độ đậm cũ. Bấm **Lime** để áp dụng mặc định mới cho vệt đang chỉnh mà không cần chạy lại AI.
+
+Đã kiểm tra vệt mới trên nền thảm đỏ và bàn xanh. Bản xuất 1080p trên máy phát triển nằm ở `workspace/ball/showcase/13-Soft-Lime.mp4`.
 
 ### Theo dõi toàn bộ video nguồn
 
@@ -67,6 +69,10 @@ Ba detector nhận cùng mốc thời gian, cùng tọa độ bàn từ Qwen3-VL
 - Thử nghiệm [TTNet](tracking/compare_tt.py) dùng hai checkpoint của Hruno cho 120 và 30 fps. Ở tầng global, mỗi bản có 0/768 cửa sổ vượt ngưỡng kiểm tra 0,05 trên bốn clip 50/59,94 fps. Chưa đánh giá tầng local hoặc sự kiện nảy bóng. Molmo3 chưa được đo.
 
 **Còn lại** gồm gắn nhãn thêm nhiều pha độc lập để đo theo các chỉ tiêu ở mục A, kiểm tra khung hình trùng, đối chiếu bản BlurBall chính chủ khi máy chủ hoạt động và đánh giá lại các đoạn nhầm bàn. Các mục 1–3 bên dưới lưu kế hoạch nghiên cứu ban đầu và tiêu chí đánh giá, bao gồm cả các phương án chưa triển khai.
+
+## Giả thuyết ON/OFF · Chưa triển khai
+
+Vệt bóng có thể giúp VLM nhận ra lúc một pha bóng bắt đầu hoặc kết thúc. Hiện Qwen3-VL chỉ nhận một ảnh nguồn để tìm bàn chính. Ứng dụng chưa phân loại ON/OFF, xác định bóng nảy trong hay ngoài bàn hoặc tự tạo highlight. Chưa có phép đo so sánh VLM trên cùng một pha bóng có và không có vệt.
 
 ## 1. Trải nghiệm đề xuất
 

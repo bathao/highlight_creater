@@ -933,8 +933,8 @@ input[type="range"] {
 #trailProgress { accent-color: #67d7c6; }
 #trailControls { border: 0; padding: 12px 0 0; gap: 14px; min-width: 0; margin: 0; }
 #trailControls label { gap: 6px; font-size: 12px; margin: 0; color: #d1daea; }
-#trailControls input { width: auto; accent-color: #ccff00; margin: 0; }
-#trailLime { color: #ccff00; border-color: #60782e; }
+#trailControls input { width: auto; accent-color: #d6ff4d; margin: 0; }
+#trailLime { color: #d6ff4d; border-color: #60782e; }
 #trailLime::before { content: ""; display: inline-block; background: currentColor; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
 #trailControls input[type=range] { width: 78px; }
 #trailControls input[type=color] { width: 32px; padding: 1px; height: 24px; cursor: pointer; }

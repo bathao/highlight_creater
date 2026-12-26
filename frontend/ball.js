@@ -8,10 +8,10 @@ window.ballTrail = (() => {
   const progress = $("trailProgress"), strip = $("trailStrip"), player = els.player;
   const canvas = $("ballCanvas"), ctx = canvas.getContext("2d");
   const lime = {
-    color: $("trailColor").defaultValue, outline: $("trailOutline").defaultChecked,
+    color: $("trailColor").defaultValue,
     ms: +$("trailMs").defaultValue, width: +$("trailWidth").defaultValue, opacity: +$("trailOpacity").defaultValue
   };
-  const fields = { enabled: "Enabled", replay: "Replay", color: "Color", outline: "Outline",
+  const fields = { enabled: "Enabled", replay: "Replay", color: "Color",
                    ms: "Ms", width: "Width", opacity: "Opacity" };
   const units = { ms: " ms", width: " px", opacity: "%" };
   const tracks = new Map(), pending = new Map(), failures = new Map();
@@ -461,40 +461,19 @@ window.ballTrail = (() => {
     ctx.clip();
     const xy = p => [rect.x+(p[1]-region.x)/region.w*rect.w, rect.y+(p[2]-region.y)/region.h*rect.h];
     const scale = box.h/1080;
-    const links = [];
+    const overlap = .35*scale;
+    ctx.strokeStyle = style.color;
+    ctx.lineCap = "butt";
+    ctx.lineWidth = style.width*scale;
     for (let i=Math.max(lo,1); i<points.length && points[i][0]<=t+.0001; i++) {
       const a=points[i-1], b=points[i];
       if (a[4] !== b[4] || style.hidden?.some(([s,e])=>s<=b[0] && a[0]<=e)) continue;
       const [x,y]=xy(a), [u,v]=xy(b);
       const length = Math.hypot(u-x,v-y);
       if (length <= .3*scale) continue;
-      const alpha = Math.min(1,1-(t-b[0])*1000/style.ms)*style.opacity/100;
-      links.push({x,y,u,v,dx:(u-x)/length,dy:(v-y)/length,alpha});
-    }
-    // Match the two side strips in the ASS export. A full stroke under each
-    // link would show through the translucent tail and darken the joints.
-    ctx.lineCap = style.outline ? "butt" : "round";
-    if (style.outline) {
-      const offset = (style.width + 1.5)*scale/2;
-      ctx.strokeStyle = "#101620";
-      ctx.lineWidth = 1.5*scale;
-      for (const {x,y,u,v,dx,dy,alpha} of links) {
-        ctx.globalAlpha = .8*alpha;
-        ctx.beginPath();
-        for (const side of [-offset,offset]) {
-          ctx.moveTo(x-dy*side-dx*.5*scale, y+dx*side-dy*.5*scale);
-          ctx.lineTo(u-dy*side, v+dx*side);
-        }
-        ctx.stroke();
-      }
-    }
-    const overlap = style.outline ? .35*scale : 0;
-    ctx.strokeStyle = style.color;
-    ctx.lineWidth = style.width*scale;
-    for (const {x,y,u,v,dx,dy,alpha} of links) {
-      ctx.globalAlpha = alpha;
+      ctx.globalAlpha = Math.min(1,1-(t-b[0])*1000/style.ms)*style.opacity/100;
       ctx.beginPath();
-      ctx.moveTo(x-dx*overlap, y-dy*overlap);
+      ctx.moveTo(x-(u-x)*overlap/length, y-(v-y)*overlap/length);
       ctx.lineTo(u,v);
       ctx.stroke();
       painted = true;

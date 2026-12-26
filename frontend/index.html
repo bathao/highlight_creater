@@ -281,12 +281,11 @@
         <label><input type="checkbox" id="trailEnabled"> Show trail</label>
         <label id="trailReplayLabel" title="Only visible in Preview output and exports with a slow-motion replay">
           <input type="checkbox" id="trailReplay"> Replay only</label>
-        <button id="trailLime" type="button" class="btn ghost" title="Apply the default lime color, dark edges, width, tail and opacity">Lime</button>
-        <label>Color <input id="trailColor" type="color" value="#ccff00"></label>
-        <label><input type="checkbox" id="trailOutline" checked> Dark edge</label>
+        <button id="trailLime" type="button" class="btn ghost" title="Apply the soft lime color, width, tail and opacity">Lime</button>
+        <label>Color <input id="trailColor" type="color" value="#d6ff4d"></label>
         <label>Tail <input id="trailMs" type="range" min="50" max="500" step="5" value="180"><output></output></label>
         <label>Width <input id="trailWidth" type="range" min="1" max="12" value="7"><output></output></label>
-        <label>Opacity <input id="trailOpacity" type="range" min="10" max="100" value="100"><output></output></label>
+        <label>Opacity <input id="trailOpacity" type="range" min="10" max="100" value="90"><output></output></label>
       </fieldset>
       <div id="trailReview" hidden>
         <canvas id="trailStrip" height="18" width="1000" aria-label="Tracking coverage. Click to seek."></canvas>

@@ -105,25 +105,23 @@ class OverlayTests(unittest.TestCase):
         self.style['hidden'] = [[10,10.06]]
         self.assertEqual(len(self.lines(1)),3)
 
-    def test_lime_has_two_side_strips_with_matching_fade_and_trim(self):
-        self.style.update(color='#ccff00', width=7, opacity=100, ms=180,
-                          outline=True, hidden=[[10,10.06]])
+    def test_soft_lime_has_no_border_even_with_legacy_outline(self):
+        self.style.update(color='#d6ff4d', width=7, opacity=90, ms=180,
+                          hidden=[[10,10.06]])
         lines = self.lines(2)
-        self.assertEqual(len(lines), 6)
+        self.assertEqual(len(lines), 3)
         header = (self.cache / 'overlay.ass').read_text()
-        self.assertIn('&H0000ffcc', header)
-        for edge, core in zip(lines[::2], lines[1::2]):
-            self.assertTrue(edge.startswith('Dialogue: 0,'))
-            self.assertTrue(core.startswith('Dialogue: 1,'))
-            self.assertEqual(edge.split(',')[1:3], core.split(',')[1:3])
-            self.assertIn(',Edge,', edge)
-            self.assertIn(',Trail,', core)
-            self.assertEqual(edge.count('m '), 2)
-            self.assertIn(r'\fad(0,360)', edge)
-            self.assertIn(r'\fad(0,360)', core)
-        self.style['outline'] = False
-        self.assertEqual(len(self.lines(2)), 3)
-        self.assertNotIn('Style: Edge', (self.cache / 'overlay.ass').read_text())
+        self.assertIn('&H194dffd6', header)
+        self.assertNotIn('Style: Edge', header)
+        style = next(row for row in header.splitlines() if row.startswith('Style: Trail'))
+        self.assertEqual(style.split(',')[16:18], ['0', '0'])  # outline and shadow
+        for line in lines:
+            self.assertIn(',Trail,', line)
+            self.assertIn(r'\fad(0,360)', line)
+        for old_flag in (True, False):
+            self.style['outline'] = old_flag
+            self.assertEqual(self.lines(2), lines)
+            self.assertEqual((self.cache / 'overlay.ass').read_text(), header)
 
     def test_trimmed_source_resets_tail_and_checks_full_span(self):
         self.clip.start = self.points[2][0]

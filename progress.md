@@ -9,12 +9,14 @@ Local ball tracking is available for full sources and individual highlight event
 - **Track ball · Full source** analyzes the whole video without requiring events. Source preview, **Export full source** and **Export selected part** share one track. Changing From / To reuses the analysis and starts the trail at the new cut.
 - **Track ball** on an event controls that event's preview, replay and exports independently. Changing its start or end invalidates the event track. Users can hide incorrect sections, restore them or restrict the trail to slow-motion replay.
 - **BallTrack** is the default detector. BlurBall and TrackNetV3 are optional. Local Qwen3-VL 8B via Ollama can identify the main table. Full-frame and manually selected regions work without Ollama.
-- **Lime** sets the color to `#CCFF00`, width to 7 px at 1080p, opacity to 100% and tail length to 180 ms. **Dark edge** adds 1.5 px on each side at 1080p. New tracks use these settings. Existing tracks retain their styles until edited.
+- **Lime** sets the color to `#D6FF4D`, width to 7 px at 1080p, opacity to 90% and tail length to 180 ms. Preview and export omit dark borders, including for older projects. Existing tracks retain their saved color and opacity until edited.
 - **Save / Load** lists user workspaces from `workspace/projects/`. The **Track ball** panel holds model and appearance controls. Demo JSON files live in `workspace/ball/demos/` and example exports in `workspace/ball/showcase/` on the development machine. The models, local environment, videos, project files and tracking cache stay outside Git.
 
 ### Verification and limits
 
-- All 17 tests passed in `.venv-ball`, including CUDA window timing, legacy track keys, trimmed exports and outline rendering. Local browser and export checks also covered cancellation, project reload, switching sources, crop, fullscreen, replay and 720p/1080p/1440p output.
+- The lighter Lime style was checked on red flooring and a blue table. The 1080p sample is stored locally in `workspace/ball/showcase/13-Soft-Lime.mp4`. The player and FFmpeg ignore the old dark-edge setting.
+- Rally ON/OFF detection remains an untested idea. Qwen3-VL currently selects the main table from a single source frame. Highlight boundaries are still set manually.
+- All 17 tests passed in `.venv-ball`, including CUDA window timing, legacy track keys, trimmed exports and borderless trails. Local browser and export checks also covered cancellation, project reload, switching sources, crop, fullscreen, replay and 720p/1080p/1440p output.
 - On the RTX 5060 Ti 16 GB, full-frame BallTrack processed 30 s of DJI footage in 35.1 s and 45 s in 50.8 s. Those measurements exclude export time. There is no fixed 30 s limit.
 - The 21 manually checked frames are a small localization sample. Nearby games, occlusions and camera changes can still cause tracking errors. The two BlurBall mirrors matched each other. The original university download was unavailable for verification.
 
