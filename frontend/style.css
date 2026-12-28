@@ -985,6 +985,9 @@ input[type="range"] {
 #rallyDialog small { color: #b7c7dc; }
 #rallyDialog label { margin: 0; font-size: 13px; }
 #rallyHeight, #rallyClose { margin-left: auto; width: auto; }
+.rally-detection { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+#rallySegmentation { width: auto; font-size: 13px; padding: 6px 8px; }
+.rally-detection:has(option[value="experimental"]:checked) #rallyDetectionNote { color: #ffca77; }
 #rallyDialog #rallyStart, #rallyDialog #rallyThreshold { width: 116px; font-variant-numeric: tabular-nums; color: white;
   background: #090f1a; border: 1px solid #436079; border-radius: 7px; padding: 6px 9px; }
 #rallyDialog #rallyThreshold { width: 80px; }

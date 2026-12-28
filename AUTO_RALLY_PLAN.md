@@ -2,6 +2,14 @@
 
 **26/12/2026 · Bản beta đã chạy trọn trận QVinh.** Phạm vi là đánh đơn, một file gốc, camera cố định bên hông hoặc xéo từ phía sau người chơi. Toàn bộ phân tích và xuất video chạy trên máy. Các mục 1–6 bên dưới ghi lại thiết kế và mục tiêu kiểm chứng, bao gồm cả những phần còn phải thử thêm.
 
+## Thử nghiệm giữ pha khi mất dấu người chơi · 28/12/2026
+
+**Người dùng đã xác nhận Highlight #4 và #5 của trận Vinh được cắt đúng.** Thuật toán vẫn ở giai đoạn thử nghiệm. Trong **Auto Rally → Rally detection**, giao diện chọn **Experimental** ở lần đầu và ghi nhớ lựa chọn trên trình duyệt. Để quay lại thuật toán cũ, chọn **Classic** rồi bấm **Analyze & Export**. Mỗi lần phân tích tạo project riêng. Có thể mở lại project cũ ngay nếu cần đúng các điểm cắt trước đó. **Export Highlight…** luôn dùng các điểm cắt đang có.
+
+Ở chế độ Experimental, khi mất dấu tư thế, thuật toán chỉ dùng tín hiệu bóng đang bay để duy trì pha nếu hoạt động chơi trở lại trong 1,5 giây tiếp theo. Các mẫu thiếu tư thế của một trong hai người không được tính là bằng chứng cả hai nghỉ trước pha giao bóng mới. Cần kiểm tra cả trường hợp hai pha riêng bị gộp nhầm.
+
+Với trận `1202_Vinh_3-2.MP4`, dùng thiết lập của project `906035` và ngưỡng 4,5 giây, Classic cho 88 rally và Experimental cho 86. Cả hai cho 32 Highlight. Hai đoạn đã xác nhận là #4 từ 02:27.44 đến 02:37.19 và #5 từ 03:05.14 đến 03:14.89. Hai thiết lập cũ khác của trận Vinh có thêm thay đổi ở các pha khác, nên cần xem lại trước khi chốt.
+
 <a id="kiem-tra-qvinh"></a>
 ## Bản QVinh chờ xem lại
 

@@ -21,7 +21,7 @@ DEFAULT_HIGHLIGHT_SECONDS = 8.0
 def cache_dir(cfg):
     src = Path(cfg['video'])
     stat = src.stat()
-    # Table and player labels affect segmentation, not the raw observations.
+    # Both segmentation modes can reuse the same raw pose, ball and audio samples.
     params = [FEATURE_VERSION, str(src.resolve()), stat.st_mtime_ns, stat.st_size,
               cfg['start'], cfg['end'], cfg['fps'], cfg['area'], cfg.get('track_key')]
     return ROOT / hashlib.sha256(json.dumps(params).encode()).hexdigest()
@@ -119,6 +119,9 @@ def run(job, cfg, projects, look=None):
             events = detect(job,cfg,cache)
             suffix = time.strftime('%Y%m%d_%H%M%S')+'_'+job.job_id[:6]
             stem = re.sub('[^a-zA-Z0-9_-]', '_',job.video_path.stem)[:32]
+            experimental = cfg.get('segmentation') == 'experimental'
+            if experimental:
+                stem = 'Experimental_' + stem
             name = f'Rally_{stem}_{suffix}'
             project = project_data(cfg,events,name,look)
             if job.cancel.is_set():
@@ -149,7 +152,8 @@ def run(job, cfg, projects, look=None):
         count = len(job.highlight_indices)
         summary = f'Highlight · {count} over {seconds:g}s' if count else f'No rallies over {seconds:g}s'
         selected = [clips[i] for i in job.highlight_indices]
-        export_videos(job, child, selected, cfg, f'Full Rallies · {len(clips)} · {summary}', 78)
+        mode = 'Experimental · ' if experimental else ''
+        export_videos(job, child, selected, cfg, f'{mode}Full Rallies · {len(clips)} · {summary}', 78)
     except Exception as exc:
         _failed(job, exc)
 

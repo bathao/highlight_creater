@@ -617,6 +617,7 @@ def _source_track(key, source, duration, area):
 
 
 class RallySetup(TableCalibration):
+    segmentation: Literal["classic", "experimental"] = "classic"
     tracked_only: bool = False
     ball_track: Optional[TrailStyle] = None
     video: str

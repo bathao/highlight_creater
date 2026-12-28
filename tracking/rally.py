@@ -153,6 +153,17 @@ def segment(cfg, inputs):
     active = (ready>.135) | (motion>.26)
     activity = ((smooth(exchange,3)>.22) & active) | (
         (motion>.26) & (ready>.17) & ((smooth(hit,4)>.10) | (smooth(flying,4)>.20)))
+    pause_evidence = ~exchange
+    if cfg.get('segmentation') == 'experimental':
+        # Missing poses alone cannot establish a pause before a new serve.
+        # Only bridge an existing rally if the ball keeps moving and normal
+        # activity resumes within 1.5 s. Never use a bridge to start a rally.
+        obscured = (va * vb == 0)
+        pause_evidence = pause_evidence & ~obscured
+        resumes = np.zeros(n, dtype=bool)
+        for left, _ in intervals(activity):
+            resumes[max(0, left - 15):left] = True
+        activity = activity | (obscured & flying & (smooth(flying, 3) > .5) & resumes)
     seeds = []
     for a,b in intervals(ready>.41,2):
         if b-a<4 or ready[a:b].max()<.49:
@@ -187,7 +198,7 @@ def segment(cfg, inputs):
             gap = ready[prev[0]+8:first-3]
             if (reason!='serve' or first-prev[0]<28 or len(gap)<6 or min(smooth(gap,2))>.10
                     or not any(y-x>=5 for x,y in intervals((gap<.15) &
-                        ~exchange[prev[0]+8:first-3]))):
+                        pause_evidence[prev[0]+8:first-3]))):
                 # If the previous active run ended too early, retain the
                 # follow-up stroke as part of that rally.
                 if onset>prev[1] and exchange[prev[1]-2:onset+4].any():

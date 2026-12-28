@@ -25,6 +25,51 @@ def fixture(n=120, serves=(10,72)):
             (sides,sides.copy(),np.zeros((n,2)),flight,flight.copy(),flight.copy()))
 
 
+class ExperimentalSegmentationTests(unittest.TestCase):
+    def interrupted_exchange(self, gap, second_stance=False):
+        cfg, features = fixture(130, (10, 73) if second_stance else (10,))
+        a, b, _, flying, cross, _ = features
+        stop = 73 if second_stance else 90
+        for side in (a, b):
+            side[1, 32:stop] = .25
+            side[2, 32:stop] = .48
+        flying[22:90] = cross[22:90] = True
+        a[:3, gap] = 0
+        return cfg, features
+
+    def test_flight_and_return_bridge_a_lost_pose(self):
+        cfg, signals = self.interrupted_exchange(slice(45, 63))
+        classic = segment(dict(cfg, segmentation='classic'), signals)
+        self.assertEqual(segment(cfg, signals), classic)
+        self.assertEqual(classic[0]['finish'], 96.7)
+        joined = segment(dict(cfg, segmentation='experimental'), signals)
+        self.assertEqual(len(joined), 1)
+        self.assertEqual(joined[0]['serve'], classic[0]['serve'])
+        self.assertEqual(joined[0]['finish'], 101.)
+
+    def test_bridge_requires_both_flight_and_prompt_recovery(self):
+        for gap, keep_ball in [(slice(45, 63), False), (slice(45, 85), True)]:
+            cfg, signals = self.interrupted_exchange(gap)
+            if not keep_ball:
+                signals[3][gap] = False
+            self.assertEqual(segment(dict(cfg, segmentation='experimental'), signals),
+                             segment(cfg, signals))
+
+    def test_lost_pose_is_not_a_rest_before_another_serve(self):
+        cfg, signals = self.interrupted_exchange(slice(48, 58), second_stance=True)
+        classic = segment(cfg, signals)
+        self.assertEqual(len(classic), 2)
+        joined = segment(dict(cfg, segmentation='experimental'), signals)
+        self.assertEqual(len(joined), 1)
+        self.assertEqual(joined[0]['finish'], classic[1]['finish'])
+
+    def test_visible_pause_still_separates_two_serves(self):
+        cfg, signals = fixture()
+        classic = segment(cfg, signals)
+        self.assertEqual(len(classic), 2)
+        self.assertEqual(segment(dict(cfg, segmentation='experimental'), signals), classic)
+
+
 class TrackedHighlightTests(unittest.TestCase):
     def setUp(self):
         self.job = render.RenderJob('track', Path('source.mp4'), [], .5, 0, '', '', '', out_height=720)
@@ -318,6 +363,7 @@ class RallyTests(unittest.TestCase):
             key=auto_rally.cache_dir(cfg)
             self.assertEqual(key,auto_rally.cache_dir(dict(cfg,players=[[0,0,.5,1]])))
             self.assertEqual(key,auto_rally.cache_dir(dict(cfg,highlight_seconds=5.5)))
+            self.assertEqual(key,auto_rally.cache_dir(dict(cfg,segmentation='experimental')))
             self.assertNotEqual(key,auto_rally.cache_dir(dict(cfg,start=2.)))
             self.assertNotEqual(key,auto_rally.cache_dir(dict(cfg,area=[0,0,.9,1])))
             video.write_bytes(b'changed')

@@ -607,6 +607,14 @@
     <input id="rallyStart" placeholder="01:32.00" autocomplete="off">
     <button class="btn small" id="rallyMark">Set from frame</button>
     <small>Skip warm-up. Mark just before the first serve.</small>
+    <div class="rally-detection">
+      <label for="rallySegmentation">Rally detection</label>
+      <select id="rallySegmentation" aria-describedby="rallyDetectionNote">
+        <option value="experimental">Experimental</option>
+        <option value="classic">Classic</option>
+      </select>
+      <small id="rallyDetectionNote" role="status"></small>
+    </div>
   </div>
   <canvas id="rallyCanvas" width="960" height="540" aria-label="Playing area, table and players"></canvas>
   <div class="rally-line">

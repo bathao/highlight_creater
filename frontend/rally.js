@@ -5,6 +5,17 @@ window.autoRally = (() => {
   const help=$("rallyHelp"), run=$("rallyRun"), status=$("rallyStatus");
   const threshold=$("rallyThreshold"), highlightOnly=$("rallyHighlightOnly");
   const resultExport=$("rallyResultExport");
+  const detection=$("rallySegmentation"), detectionKey="auto-rally-segmentation-v1";
+  // This preference applies to new analyses only. Re-export keeps the original cuts.
+  detection.value=localStorage.getItem(detectionKey)==="classic" ? "classic" : "experimental";
+  function updateDetectionNote() {
+    $("rallyDetectionNote").textContent=detection.value==="experimental" ? "Review cuts carefully." : "Original rules.";
+  }
+  detection.onchange=()=>{
+    localStorage.setItem(detectionKey,detection.value);
+    updateDetectionNote();
+  };
+  updateDetectionNote();
   const tools=[...$("rallyTools").querySelectorAll("[data-tool]")];
   const video=document.createElement("video");
   video.muted=true;
@@ -225,9 +236,10 @@ window.autoRally = (() => {
     guide();
     let error;
     try {
+      const segmentation=detection.value;
       const choice=await chooseHighlightExport(
-        quick ? "Export the qualifying rallies from this edit." :
-          "Each option includes Full Rallies. Highlights are added only if rallies exceed the threshold.",
+        quick ? "Uses existing rally cuts. To change detection, choose Analyze & Export." :
+          `${detection.selectedOptions[0].textContent} detection · Full Rallies included. Highlights require qualifying rallies.`,
         "BallTrack uses the playing area and table marked in Auto Rally.", !quick);
       if (choice==="cancel" || !dialog.open) return;
       if (choice!=="clean" && (!cfg.area || cfg.corners.length!==4)) {
@@ -256,7 +268,8 @@ window.autoRally = (() => {
       // Highlight-only renders don't create a server project. Keep the exact edit
       // used at submission, even if the user changes clips while it renders.
       const snapshot=quick ? {
-        video:cfg.video, auto_rally:{...cfg}, intro_seconds:0, slow_percent:50,
+        video:cfg.video, auto_rally:{...cfg,segmentation:rallySetup?.video===cfg.video ? rallySetup.segmentation : undefined},
+        intro_seconds:0, slow_percent:50,
         brightness_all:brightnessAll, brightness_auto:brightnessAuto,
         source_stats:stats ? {[cfg.video]:stats} : {},
         source_modes:mode ? {[cfg.video]:mode} : {},
@@ -268,7 +281,7 @@ window.autoRally = (() => {
         rally_tracking:tracking,
         clips:chosen.map(({start,end})=>({start,end,slowmo:false,...look}))
       } : {
-        ...cfg, tracked_only:choice==="tracked", look:{...look,brightness_all:brightnessAll,brightness_auto:brightnessAuto,
+        ...cfg, segmentation, tracked_only:choice==="tracked", look:{...look,brightness_all:brightnessAll,brightness_auto:brightnessAuto,
                       frame_stats:stats,source_mode:mode}
       };
       const data=await api(quick?"/api/render":"/api/auto-rally",{method:"POST",headers:{"Content-Type":"application/json"},
