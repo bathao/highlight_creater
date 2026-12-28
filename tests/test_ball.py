@@ -87,6 +87,46 @@ class OverlayTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ball.file_for('../other')
 
+    def test_rally_cache_requires_matching_area_and_table(self):
+        area = (0., .1, 1., .9)
+        corners = [(0.3,0.4), (0.7,0.4), (0.7,0.6), (0.3,0.6)]
+        key = ball.key_for(self.src,10,11,'rally',area,'balltrack',corners)
+        self.assertNotEqual(key, ball.key_for(self.src,10,11,'manual',area))
+        self.assertNotEqual(key, ball.key_for(self.src,10,11,'rally',area,'balltrack',
+                                               [(0.2,0.4),*corners[1:]]))
+        self.assertNotEqual(key, ball.key_for(self.src,10,11,'rally',(0.,0.,1.,1.),'balltrack',corners))
+        ball.file_for(key).write_text(json.dumps(dict(
+            mode='rally', detector='balltrack', region=area, corners=corners)), encoding='utf8')
+        self.assertEqual(ball.load(key,self.src,10,11)['detector'], 'balltrack')
+
+    def test_interrupted_batch_reuses_completed_ranges_in_edit_order(self):
+        area = (0., .1, 1., .9)
+        corners = [(0.3,0.4), (0.7,0.4), (0.7,0.6), (0.3,0.6)]
+        (self.cache/'models').mkdir()
+        (self.cache/'models'/'balltrack_best.pth').touch()
+        job = SimpleNamespace(video_path=self.src)
+        submitted = []
+
+        def worker(job, args, update, saved):
+            folder = Path(args[3])
+            batch = json.loads((folder/'ranges.json').read_text())
+            self.assertEqual(batch['corners'], [list(p) for p in corners])
+            submitted.append(batch['ranges'])
+            (folder/'0.json').write_text(json.dumps(dict(points=self.points)))
+            saved(0)
+            if len(submitted) == 1:
+                raise RuntimeError('Tracking cancelled')
+
+        with patch.object(ball,'PYTHON',self.src), patch.object(ball,'STORE',self.cache), \
+             patch.object(ball,'_worker',side_effect=worker):
+            with self.assertRaisesRegex(RuntimeError,'cancelled'):
+                ball.track_ranges(job, [(10,11),(4,5)], area, corners, None)
+            keys = ball.track_ranges(job, [(4,5),(10,11),(4,5)], area, corners, None)
+        self.assertEqual(submitted, [[[10,11],[4,5]],[[4,5]]])
+        self.assertEqual(keys[0],keys[2])
+        self.assertNotEqual(keys[0],keys[1])
+        self.assertEqual(ball.load(keys[1],self.src,10,11)['mode'],'rally')
+
     def lines(self, factor):
         path = self.cache / 'overlay.ass'
         ball.write_overlay(path, self.src, self.clip, 1280,720,None,factor,59.94)

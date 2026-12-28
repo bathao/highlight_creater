@@ -161,6 +161,7 @@ body {
 .render-card :is(.progress,.result) { margin: 0; padding: 12px; overflow-wrap: anywhere; }
 .render-card .row .btn { padding: 6px 9px; font-size: 12px; }
 .render-card:has(.progress:not(.hidden),.result:not(.hidden)) .render-summary,
+.render-card:has(.result:not(.hidden)) :is(.res-row,#renderBtn),
 .render-card:has(.progress:not(.hidden)) .res-row { display: none; }
 .render-card:has(.progress:not(.hidden)) #renderBtn:disabled { display: none; }
 
@@ -988,6 +989,23 @@ input[type="range"] {
   background: #090f1a; border: 1px solid #436079; border-radius: 7px; padding: 6px 9px; }
 #rallyDialog #rallyThreshold { width: 80px; }
 #rallyDialog #rallyThreshold:invalid { border-color: #fe8686; }
+#rallyProjects #rallyResultExport { grid-column: 1 / -1; justify-content: center; color: #92f0e1; }
+#highlightExport { margin: auto; width: min(94vw,440px); padding: 20px; border: 1px solid #364964;
+  border-radius: 14px; background: #10192a; color: #eff5ff; box-shadow: 0 20px 70px #0007; }
+#highlightExport::backdrop { background: #050912c9; }
+#highlightExport form { display: grid; gap: 9px; }
+#highlightExport .export-heading { display: flex; align-items: center; justify-content: space-between; }
+#highlightExport h2 { font-size: 18px; margin: 0; }
+#highlightExport p, #highlightExport small { color: #b7c7dc; line-height: 1.45; font-size: 13px; margin: 0; }
+#highlightExportInfo { padding-bottom: 4px; }
+#highlightExport .export-choice { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; text-align: left;
+  padding: 13px 15px; border: 1px solid #344565; border-radius: 10px; color: inherit; font: inherit;
+  background: #19253b; cursor: pointer; }
+#highlightExport .export-choice:is(:hover,:focus-visible) { border-color: #62e4cd; background: #143839; }
+#highlightExport .export-choice strong { font-size: 15px; }
+#highlightExport .export-choice span { font-size: 12px; color: #78ecdf; align-self: center; }
+#highlightExport .export-choice small { grid-column: 1 / -1; }
+#highlightExport #highlightTrackInfo { margin-top: 4px; color: #91dfd4; }
 #rallyDialog strong { color: #78ecdf; font-size: 13px; }
 #rallyDialog [hidden] { display: none; }
 #rallyCanvas { display: block; background: #050912; margin: 12px auto; max-width: 100%; touch-action: none; cursor: crosshair; }
@@ -1163,6 +1181,10 @@ input[type="range"] {
 .progress .row { margin-top: 10px; }
 
 .result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
   margin-top: 16px;
   padding: 14px 16px;
   background: #0d1322;
@@ -1172,11 +1194,13 @@ input[type="range"] {
 }
 .result h3 {
   color: #6effc5;
-  margin-bottom: 12px;
+  margin: 0;
+  text-wrap: balance;
   display: flex; align-items: center; gap: 8px;
   font-size: 15px;
 }
 .result h3 .check {
+  flex-shrink: 0;
   display: inline-flex; align-items: center; justify-content: center;
   width: 22px; height: 22px;
   background: #00d4a4;
@@ -1186,18 +1210,25 @@ input[type="range"] {
   font-size: 14px;
 }
 .result-info {
-  display: flex; align-items: center; gap: 8px;
-  font-size: 13px; padding: 6px 0 4px;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  min-width: 0;
 }
 .result-info code {
+  text-wrap: balance; word-break: break-all; line-height: 1.4;
   background: #1a2238;
-  padding: 3px 8px;
+  padding: 4px 8px;
   border-radius: 4px;
   font-family: 'Cascadia Code', Consolas, monospace;
   font-size: 12px;
   color: #cdd5e6;
 }
-.result .row { margin-top: 12px; gap: 10px; }
+.result .row { gap: 8px; }
+@media (max-height: 650px) {
+  .render-card .result { gap: 6px; padding: 8px; }
+}
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 /* ===== Source video picker button ============================== */
@@ -1650,12 +1681,12 @@ input[type="range"] {
   .layout:has(.dock:not(.collapsed)) .res-row select { max-width: 130px; }
   .layout:has(.dock:not(.collapsed)) .render-card .btn.render { padding: 10px 16px; }
   .layout:has(.dock:not(.collapsed)) .render-card :is(.progress,.result) { grid-column: 1/-1; margin: 0; }
-  .layout:has(.dock:not(.collapsed)) .render-card:has(.result:not(.hidden)) :is(.res-row,#renderBtn) { display:none; }
-  .render-card :is(.progress,.result) { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
-  .render-card :is(.progress,.result).hidden { display: none; }
-  .render-card :is(.progress,.result) :is(.row,.progress-meta,.progress-msg,h3) { margin: 0; }
+  .layout:has(.dock:not(.collapsed)) .result { grid-template-columns: minmax(0,1fr) auto; }
+  .layout:has(.dock:not(.collapsed)) .result .row { grid-area: 1 / 2; }
+  .render-card .progress:not(.hidden) { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+  .render-card .progress :is(.row,.progress-meta,.progress-msg) { margin: 0; }
   .render-card :is(.progress-meta,.progress-bar) { width: 100%; }
-  .render-card :is(.result-info,.progress-msg) { flex: 1; min-width: 0; }
+  .render-card .progress-msg { flex: 1; min-width: 0; }
   .dock:not(.collapsed) { height: auto !important; border-left: 1px solid #3a4458; border-top: 0; }
   #dockGrip { inset: 0 auto 0 -5px; width: 9px; height: 100%; cursor: ew-resize; }
   #dockGrip::before { left: 3px; top: calc(50% - 24px); width: 3px; height: 48px; }

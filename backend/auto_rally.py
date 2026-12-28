@@ -1,6 +1,7 @@
 """Orchestrate local rally detection and export without replacing the open edit."""
 from collections import deque
 import csv
+from dataclasses import replace
 import hashlib
 import json
 from pathlib import Path
@@ -125,7 +126,10 @@ def run(job, cfg, projects, look=None):
             # Keep original observations independent of user edits to clip handles.
             report = ROOT / (name+'.json')
             report.write_text(json.dumps(project,indent=2,ensure_ascii=False),encoding='utf8')
-            write_csv(project,render.OUT_DIR/(name+'.csv'))
+            # Renderer scratch space is cleared on every server restart.
+            csv_dir = ROOT / 'temp'
+            csv_dir.mkdir(exist_ok=True)
+            write_csv(project, csv_dir / (name+'.csv'))
             with (projects/(name+'.json')).open('x',encoding='utf8') as file:
                 json.dump(project,file,ensure_ascii=False,indent=2)
             job.rally_project = name
@@ -140,25 +144,127 @@ def run(job, cfg, projects, look=None):
         child = render.RenderJob(job.job_id,job.video_path,clips,.5,0,'','','',
                                  output_basename=f'Full_Rallies_{stem}_{suffix}',
                                  highlight_basename=f'Highlight_over_{label}s_{stem}_{suffix}',
-                                 highlight_indices=job.highlight_indices,
+                                 highlight_indices=[] if cfg.get("tracked_only") else job.highlight_indices,
                                  out_height=job.out_height,cancel=job.cancel)
-        job.stage = 'export'
-        thread = threading.Thread(target=render.run_job,args=(child,),daemon=True)
-        thread.start()
-        while thread.is_alive():
-            job.percent = round(78+.22*child.percent,2)
-            job.message = f'Full Rallies · {len(clips)} · {child.message}'
-            thread.join(.3)
-        job.output_file = child.output_file
-        job.highlight_file = child.highlight_file
-        if child.status != 'done':
-            raise RuntimeError(child.error or 'Export interrupted')
-        job.percent = 100
         count = len(job.highlight_indices)
         summary = f'Highlight · {count} over {seconds:g}s' if count else f'No rallies over {seconds:g}s'
-        job.message = f'Full Rallies · {len(clips)} · {summary}'
+        selected = [clips[i] for i in job.highlight_indices]
+        export_videos(job, child, selected, cfg, f'Full Rallies · {len(clips)} · {summary}', 78)
+    except Exception as exc:
+        _failed(job, exc)
+
+
+def _failed(job, exc):
+    cancelled = job.cancel.is_set()
+    message = 'Cancelled.' if cancelled else str(exc)
+    if job.highlight_file:
+        message = f'Clean Highlight saved. Ball Track · {message}'
+    job.error = '' if cancelled else message
+    job.message = message
+    job.stage = job.status = 'cancelled' if cancelled else 'error'
+
+
+def _render(job, child, label, start, end):
+    thread = threading.Thread(target=render.run_job, args=(child,), daemon=True)
+    thread.start()
+    while thread.is_alive():
+        job.percent = round(start + (end-start)*child.percent/100, 2)
+        job.message = f'{label} · {child.message}'
+        thread.join(.3)
+
+
+def _tracked_clips(job, selected, cfg, start, end):
+    job.stage = 'tracking'
+    job.message = 'Ball Track · Checking cached trajectories'
+    job.percent = start
+
+    def update(percent, message):
+        job.percent = round(start + (end-start)*percent/100, 2)
+        job.message = f'Ball Track · {message}'
+
+    # Auto Rally owns its geometry. A manual source trail may belong to a
+    # different table or detector, so only reuse matching BallTrack cuts.
+    calibrated = Path(cfg['video']) if cfg.get('area') else None
+    clips = list(selected)
+    groups = {}
+    for i, clip in enumerate(selected):
+        source = clip.video_path or job.video_path
+        if clip.trail and source != calibrated:
+            # Preserve hand-edited event tracks outside the Auto Rally source.
+            clips[i] = replace(clip, trail=dict(clip.trail, enabled=True,
+                                               replay=clip.slowmo and clip.trail.get('replay', False)))
+        else:
+            groups.setdefault(source, []).append(i)
+
+    total = sum(map(len, groups.values()))
+    completed = 0
+    for source, indices in groups.items():
+        ranges = [(selected[i].start, selected[i].end) for i in indices]
+        region = cfg['area'] if source == calibrated else None
+        corners = cfg['corners'] if source == calibrated else None
+
+        def report(percent, message):
+            update((100*completed + percent*len(indices))/total, message)
+
+        job.message = 'Ball Track · Waiting for tracker'
+        while not ball.LOCK.acquire(timeout=.25):
+            if job.cancel.is_set():
+                raise RuntimeError('Cancelled')
+        try:
+            if job.cancel.is_set():
+                raise RuntimeError('Cancelled')
+            keys = ball.track_ranges(replace(job, video_path=source), ranges, region, corners, report)
+        finally:
+            ball.LOCK.release()
+        completed += len(indices)
+        for i, key in zip(indices, keys, strict=True):
+            clip = selected[i]
+            style = dict(clip.trail or cfg['ball_track'], enabled=True, replay=False, key=key)
+            visible = key and ball.has_trail(ball.load(key), clip.start, clip.end, style.get('hidden', []))
+            clips[i] = replace(clip, trail=style if visible else None, trail_span=None)
+    if not any(c.trail for c in clips):
+        raise ValueError('No reliable ball track found in the selected rallies.')
+    return clips
+
+
+def export_videos(job, clean, selected, cfg, summary, start=0):
+    """Publish clean files first. Render trails from the same original cuts and look."""
+    try:
+        job.status = 'running'
+        full = bool(clean.highlight_basename)
+        tracked = bool(selected and cfg.get('ball_track') is not None)
+        tracked_only = cfg.get('tracked_only', False)
+        clean_end = start
+        if full or not tracked_only:
+            clean_end = start + (100-start)*.4 if tracked else 100
+            job.stage = 'export'
+            _render(job, clean, 'Full Rallies' if full else 'Highlight', start, clean_end)
+            job.output_file = clean.output_file
+            job.highlight_file = clean.highlight_file if full else clean.output_file
+            if clean.status != 'done':
+                raise RuntimeError(clean.error or 'Export interrupted')
+        if tracked:
+            if job.cancel.is_set():
+                raise RuntimeError('Cancelled')
+            track_end = start + (100-start)*.8
+            clips = _tracked_clips(job, selected, cfg, clean_end, track_end)
+            if job.cancel.is_set():
+                raise RuntimeError('Cancelled')
+            base = clean.highlight_basename or clean.tournament
+            child = replace(clean, clips=clips, highlight_indices=[], highlight_basename='',
+                            output_basename='Highlight_BallTrack_' + base.removeprefix('Highlight_'),
+                            output_file='', highlight_file='', status='pending', percent=0,
+                            stage='', message='', error='')
+            job.stage = 'tracked_export'
+            _render(job, child, 'Highlight + Ball Track', track_end, 100)
+            if child.status != 'done':
+                raise RuntimeError(child.error or 'Export interrupted')
+            job.tracked_highlight_file = child.output_file
+            if tracked_only and not full:
+                job.output_file = child.output_file
+            summary += f' · Ball Track {sum(bool(c.trail) for c in clips)}/{len(clips)}'
+        job.percent = 100
+        job.message = summary
         job.stage = job.status = 'done'
     except Exception as exc:
-        job.error = '' if job.cancel.is_set() else str(exc)
-        job.message = job.error or 'Cancelled. Start again to reuse completed scans.'
-        job.stage = job.status = 'cancelled' if job.cancel.is_set() else 'error'
+        _failed(job, exc)

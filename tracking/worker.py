@@ -1,6 +1,7 @@
 """Bounded-memory ball detection worker. All video timestamps are source seconds."""
 import argparse
 from collections import deque
+from functools import lru_cache
 from itertools import chain, groupby, islice
 import json
 from pathlib import Path
@@ -108,28 +109,38 @@ def balltrack(model, frames, bg, start):
         yield from flush()
 
 
+@lru_cache(maxsize=1)
+def balltrack_model():
+    return BallTrack().eval().to(device='cuda', dtype=torch.float16, memory_format=torch.channels_last)
+
+
 @torch.inference_mode()
-def analyze(video, start, end, mode, region=None, detector='balltrack'):
+def analyze(video, start, end, mode, region=None, detector='balltrack', report=progress, corners=None):
     torch.set_num_threads(2)
     cv2.setNumThreads(1)
     if not torch.cuda.is_available():
         raise RuntimeError('Ball tracking needs CUDA. Check the NVIDIA driver and PyTorch installation.')
     before = time.monotonic()
-    progress(2, 'Reading source frames')
+    report(2, 'Reading source frames')
     reference = {'target': min(start+1.5, (start+end)/2), 'ready': mode != 'auto'}
     source = decode(video, start, end, reference, detector)
     initial = list(islice(source, 150))
     if not initial:
         raise ValueError('No video frames in this range')
     table, note = None, ''
-    if mode == 'auto':
-        progress(5, 'Finding the main table with Qwen3-VL')
+    if corners:
+        # link() uses the table bounds as a soft prior. The playing area
+        # remains the hard boundary so airborne shots are still visible.
+        xs, ys = zip(*corners)
+        table = [min(xs), min(ys), max(xs), max(ys)]
+    elif mode == 'auto':
+        report(5, 'Finding the main table with Qwen3-VL')
         try:
             table = locate(reference['frame'])
         except (KeyError, TypeError, ValueError, OSError, RuntimeError):
             note = 'Table not confirmed. Used full frame. Draw an area if the trail switches tables.'
     title = {'balltrack':'BallTrack', 'blurball':'BlurBall', 'tracknetv3':'TrackNetV3'}[detector]
-    progress(9, f'Loading {title} on GPU')
+    report(9, f'Preparing {title} on GPU')
     if detector != 'blurball':
         bg = np.median([frame for _, frame in initial[::3]], axis=0).astype('uint8')
     if detector == 'blurball':
@@ -139,7 +150,7 @@ def analyze(video, start, end, mode, region=None, detector='balltrack'):
         import compare_v3
         model = compare_v3.network()
     else:
-        model = BallTrack().eval().to(device='cuda', dtype=torch.float16, memory_format=torch.channels_last)
+        model = balltrack_model()
     samples, cuts = [], []
     stream = scenes(chain(initial, source), cuts, start)
     for _, scene in groupby(stream, key=lambda item:item[0]):
@@ -156,8 +167,8 @@ def analyze(video, start, end, mode, region=None, detector='balltrack'):
             hits = blur.candidates(heat,.5) if detector == 'blurball' else peaks(heat)
             samples.append((stamp, hits))
             if len(samples)%8 == 0:
-                progress(10 + 86*(stamp-start)/(end-start), f'{title} · {len(samples)} frames')
-    progress(97, 'Checking trajectory')
+                report(10 + 86*(stamp-start)/(end-start), f'{title} · {len(samples)} frames')
+    report(97, 'Checking trajectory')
     if region:
         x, y, r, b = region
         samples = [(t, [p for p in candidates if x <= p[0]/512 <= r and y <= p[1]/288 <= b])
@@ -172,15 +183,35 @@ def analyze(video, start, end, mode, region=None, detector='balltrack'):
                 gpu_mb=round(torch.cuda.max_memory_allocated()/2**20))
 
 
+def analyze_ranges(video, folder, region):
+    """One GPU model per batch, independent background and trajectory per rally."""
+    batch = json.loads((folder/'ranges.json').read_text(encoding='utf8'))
+    ranges = batch['ranges']
+    total = sum(end-start for start, end in ranges)
+    elapsed = 0
+    for index, (start, end) in enumerate(ranges):
+        def report(percent, message):
+            progress((100*elapsed + percent*(end-start))/total,
+                     f'Rally {index+1}/{len(ranges)} · {message}')
+        data = analyze(video, start, end, 'manual' if region else 'full', region, detector='balltrack',
+                       report=report, corners=batch['corners'])
+        (folder/f'{index}.json').write_text(json.dumps(data, allow_nan=False), encoding='utf8')
+        print(json.dumps({'completed_range': index}), flush=True)
+        elapsed += end-start
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('video')
     parser.add_argument('start', type=float)
     parser.add_argument('end', type=float)
-    parser.add_argument('mode', choices=['full','auto','manual'])
+    parser.add_argument('mode', choices=['full','auto','manual','batch'])
     parser.add_argument('--region', type=json.loads)
     parser.add_argument('--detector', choices=['balltrack','blurball','tracknetv3'], default='balltrack')
     parser.add_argument('output', type=Path)
     args = parser.parse_args()
-    data = analyze(args.video, args.start, args.end, args.mode, args.region, args.detector)
-    args.output.write_text(json.dumps(data, allow_nan=False), encoding='utf8')
+    if args.mode == 'batch':
+        analyze_ranges(args.video, args.output, args.region)
+    else:
+        data = analyze(args.video, args.start, args.end, args.mode, args.region, args.detector)
+        args.output.write_text(json.dumps(data, allow_nan=False), encoding='utf8')

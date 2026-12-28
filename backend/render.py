@@ -196,6 +196,7 @@ class RenderJob:
     highlight_indices: List[int] = field(default_factory=list)
     highlight_basename: str = ""
     highlight_file: str = ""
+    tracked_highlight_file: str = ""
     error: str = ""
 
     # internal

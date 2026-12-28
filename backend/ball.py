@@ -1,7 +1,7 @@
 """Local ball tracking and cached trajectories. No torch import in the web app."""
 from __future__ import annotations
 
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import deque
 import hashlib
 import json
@@ -11,6 +11,7 @@ from pathlib import Path
 from . import ball_speed
 import re
 import subprocess
+import tempfile
 import threading
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,12 +23,14 @@ LOCK = threading.Lock()
 VERSION = 'balltrack-00d707b9-v3'
 
 
-def key_for(source, start, end, mode, region=None, detector='balltrack'):
+def key_for(source, start, end, mode, region=None, detector='balltrack', corners=None):
     stat = source.stat()
     identity = [VERSION, str(source.resolve()), stat.st_size, stat.st_mtime_ns,
                 round(float(start), 6), round(float(end), 6), mode, region]
     if mode == 'auto':
         identity.append('qwen3-vl:8b-2')
+    if mode == 'rally':
+        identity.append(corners)
     if detector == 'blurball':
         identity.append('blurball-3545206c-step3-v1')
     elif detector == 'tracknetv3':
@@ -49,14 +52,116 @@ def load(key, source=None, start=None, end=None):
         raise ValueError('Ball trail missing. Run Track ball again or turn the trail off.')
     data = json.loads(path.read_text(encoding='utf8'))
     if source and key_for(source, start, end, data['mode'], data.get('region'),
-                          data.get('detector','balltrack')) != key:
+                          data.get('detector','balltrack'), data.get('corners')) != key:
         raise ValueError('Video or event changed. Run Track ball again or turn the trail off.')
     return data
 
 
+def _worker(job, args, update, on_range=None):
+    process = subprocess.Popen(
+        [str(PYTHON), '-X', 'utf8', str(WORKER), str(job.video_path), *args],
+        cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, encoding='utf8', errors='replace',
+        creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    errors = deque(maxlen=4)
+
+    def report():
+        with process.stdout as stream:
+            for line in stream:
+                try:
+                    event = json.loads(line)
+                    if on_range and isinstance(event, dict) and 'completed_range' in event:
+                        on_range(event['completed_range'])
+                        continue
+                    percent, message = event
+                    update(float(percent), str(message))
+                except (ValueError, TypeError):
+                    errors.append(line.strip())
+
+    reader = threading.Thread(target=report, daemon=True)
+    reader.start()
+    while process.poll() is None:
+        if job.cancel.wait(.1):
+            # Only this worker and the private Ollama instance it may have started.
+            if os.name == 'nt':
+                subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'],
+                               capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+            if process.poll() is None:
+                process.kill()
+            process.wait()
+            break
+    reader.join()
+    if job.cancel.is_set():
+        raise RuntimeError('Tracking cancelled')
+    if process.returncode:
+        raise RuntimeError(' '.join(errors)[-450:] or 'Ball tracking worker failed')
+
+
+def track_ranges(job, ranges, region, corners, update):
+    """Return one cache key per source range, or None for an undetected rally."""
+    def rally_key(a, b):
+        return key_for(job.video_path, a, b, 'rally', region, 'balltrack', corners)
+
+    keys = [rally_key(a, b) for a,b in ranges]
+    missing = {key:span for key,span in zip(keys,ranges) if not file_for(key).is_file()}
+    if not missing:
+        return keys
+    if not PYTHON.is_file() or not (STORE/'models'/'balltrack_best.pth').is_file():
+        raise ValueError('Ball tracking is not installed. Run setup-ball.bat first.')
+    CACHE.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=CACHE) as batch:
+        folder = Path(batch)
+        batch_data = dict(ranges=list(missing.values()), corners=corners)
+        (folder/'ranges.json').write_text(json.dumps(batch_data), encoding='utf8')
+        pending = dict(enumerate(missing.items()))
+        failures = []
+
+        def save(index):
+            try:
+                save_range(index)
+                del pending[index]
+            except Exception as exc:
+                failures.append(exc)
+
+        def save_range(index):
+            key, (start, end) = pending[index]
+            if rally_key(start, end) != key:
+                raise ValueError('Source changed while tracking')
+            tmp = folder/f'{index}.json'
+            data = json.loads(tmp.read_text(encoding='utf8'))
+            if data['points']:
+                data.update(mode='rally', start=start, end=end, region=region,
+                            corners=corners, detector='balltrack')
+                tmp.write_text(json.dumps(data, separators=(',', ':')), encoding='utf8')
+                tmp.replace(file_for(key))
+
+        # Publish each completed rally immediately so a later cancellation or
+        # server restart does not discard minutes of work.
+        _worker(job, ['0', '0', 'batch', batch, '--region', json.dumps(region)], update, save)
+        if failures:
+            raise failures[0]
+        if pending:
+            raise RuntimeError('Ball tracking stopped before reporting all rallies.')
+    return [key if file_for(key).is_file() else None for key in keys]
+
+
+def has_trail(data, start, end, hidden):
+    """Is there a drawable link inside the cut, including source visibility edits?"""
+    points = data['points']
+    first = bisect_left(points, start, key=lambda p: p[0])
+    for i in range(first+1, len(points)):
+        t, x, y, _, group = points[i]
+        if t >= end:
+            break
+        previous, px, py, _, last_group = points[i-1]
+        if group == last_group and (x, y) != (px, py) and not any(
+                a <= t and b >= previous for a,b in hidden):
+            return True
+    return False
+
+
 def run(job, start, end, mode, force, region=None, detector='balltrack'):
     """Read progress in a separate thread so cancellation also works during model load."""
-    process = None
     tmp = CACHE / (job.job_id + '.tmp')
     try:
         job.stage = 'tracking'
@@ -72,44 +177,10 @@ def run(job, start, end, mode, force, region=None, detector='balltrack'):
                       'tracknetv3': ('TrackNet_best.pt',)}
             if any(not (STORE/'models'/name).is_file() for name in extras.get(detector, ())):
                 raise ValueError('Run setup-detectors.bat to install this detector or choose BallTrack.')
-            process = subprocess.Popen(
-                [str(PYTHON), '-X', 'utf8', str(WORKER), str(job.video_path),
-                 str(start), str(end), mode, str(tmp), '--region', json.dumps(region),
-                 '--detector', detector],
-                cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                text=True, encoding='utf8', errors='replace',
-                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-            errors = deque(maxlen=4)
-
-            def report():
-                with process.stdout as stream:
-                    for line in stream:
-                        try:
-                            percent, message = json.loads(line)
-                            job.percent = float(percent)
-                            job.message = str(message)
-                        except (ValueError, TypeError):
-                            errors.append(line.strip())
-
-            reader = threading.Thread(target=report, daemon=True)
-            reader.start()
-            while process.poll() is None:
-                if job.cancel.wait(.1):
-                    # Only this worker and the private Ollama instance it may have started.
-                    if os.name == 'nt':
-                        subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'],
-                                       capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
-                    if process.poll() is None:
-                        process.kill()
-                    process.wait()
-                    break
-            reader.join()
-            if job.cancel.is_set():
-                job.status = 'cancelled'
-                job.message = 'Tracking cancelled'
-                return
-            if process.returncode:
-                raise RuntimeError(' '.join(errors)[-450:] or 'Ball tracking worker failed')
+            def update(percent, message):
+                job.percent, job.message = percent, message
+            _worker(job, [str(start), str(end), mode, str(tmp), '--region', json.dumps(region),
+                          '--detector', detector], update)
             data = json.loads(tmp.read_text(encoding='utf8'))
             if key_for(job.video_path, start, end, mode, region, detector) != key:
                 raise ValueError('Source changed while tracking')
@@ -123,9 +194,9 @@ def run(job, start, end, mode, force, region=None, detector='balltrack'):
         job.message = 'Ball tracking complete'
         job.status = 'done'
     except Exception as exc:
-        job.error = str(exc)
+        job.error = '' if job.cancel.is_set() else str(exc)
         job.message = str(exc)
-        job.status = 'error'
+        job.status = 'cancelled' if job.cancel.is_set() else 'error'
     finally:
         LOCK.release()
         tmp.unlink(missing_ok=True)

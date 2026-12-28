@@ -4,6 +4,7 @@ window.autoRally = (() => {
   const canvas=$("rallyCanvas"), ctx=canvas.getContext("2d"), seek=$("rallyTime");
   const help=$("rallyHelp"), run=$("rallyRun"), status=$("rallyStatus");
   const threshold=$("rallyThreshold"), highlightOnly=$("rallyHighlightOnly");
+  const resultExport=$("rallyResultExport");
   const tools=[...$("rallyTools").querySelectorAll("[data-tool]")];
   const video=document.createElement("video");
   video.muted=true;
@@ -121,6 +122,7 @@ window.autoRally = (() => {
     cfg={video:currentVideo,start:saved?.start??now,setup_frame:saved?.setup_frame??now,
          area:saved?.area||null,corners:[...(saved?.corners||table)],players:[...(saved?.players||[])],
          track_key:trail?.key||null,out_height:saved?.out_height??0,
+         ball_track:saved?.ball_track??null,
          highlight_seconds:saved?.highlight_seconds??8};
     tool=cfg.area?"corners":"area";
     ready=false; anchor=ghost=null;
@@ -223,6 +225,14 @@ window.autoRally = (() => {
     guide();
     let error;
     try {
+      const choice=await chooseHighlightExport(
+        quick ? "Export the qualifying rallies from this edit." :
+          "Each option includes Full Rallies. Highlights are added only if rallies exceed the threshold.",
+        "BallTrack uses the playing area and table marked in Auto Rally.", !quick);
+      if (choice==="cancel" || !dialog.open) return;
+      if (choice!=="clean" && (!cfg.area || cfg.corners.length!==4)) {
+        throw new Error("Select the playing area and four table corners for BallTrack.");
+      }
       if (brightnessAuto && !sourceMode[cfg.video]) {
         help.textContent="Measuring source brightness…";
         await ensureAutoLevel(cfg.video);
@@ -237,6 +247,8 @@ window.autoRally = (() => {
       if (quick && !chosen.length) return;
       cfg.out_height=+$("rallyHeight").value;
       cfg.highlight_seconds=threshold.valueAsNumber;
+      const tracking=highlightTracking(choice,cfg);
+      cfg.ball_track=tracking?.ball_track??null;
       const seconds=cfg.highlight_seconds;
       const stem=baseName(cfg.video).replace(/\.[^.]+$/,"").slice(0,32);
       const look=exportBrightness(cfg.video);
@@ -253,9 +265,10 @@ window.autoRally = (() => {
       const payload=quick ? {
         video:cfg.video, out_height:cfg.out_height, intro_seconds:0,
         tournament:`Highlight_over_${String(seconds).replace(".","p")}s_${stem}`,
+        rally_tracking:tracking,
         clips:chosen.map(({start,end})=>({start,end,slowmo:false,...look}))
       } : {
-        ...cfg, look:{...look,brightness_all:brightnessAll,brightness_auto:brightnessAuto,
+        ...cfg, tracked_only:choice==="tracked", look:{...look,brightness_all:brightnessAll,brightness_auto:brightnessAuto,
                       frame_stats:stats,source_mode:mode}
       };
       const data=await api(quick?"/api/render":"/api/auto-rally",{method:"POST",headers:{"Content-Type":"application/json"},
@@ -269,6 +282,11 @@ window.autoRally = (() => {
         try { sessionStorage.setItem(snapshotKey,JSON.stringify(snapshot)); } catch {}
         if (rallySetup?.video===cfg.video) {
           rallySetup.highlight_seconds=seconds;
+          if (tracking) {
+            rallySetup.area=cfg.area;
+            rallySetup.corners=cfg.corners;
+            rallySetup.ball_track=cfg.ball_track;
+          }
           setupContext=JSON.stringify(rallySetup);
           saveState();
         }
@@ -297,11 +315,13 @@ window.autoRally = (() => {
   let displayedProject=null;
   function clearProjects() {
     displayedProject=null;
+    resultExport.hidden=true;
+    resultExport.onclick=null;
     $("rallyProjects").hidden=true;
     $("rallyLoad").onclick=$("rallyLoadHighlight").onclick=null;
     if (!id) $("rallyJob").hidden=true;
   }
-  function showProjects(name,total,selected,snapshot=null) {
+  function showProjects(name,total,selected,snapshot=null,fresh=false) {
     if (displayedProject && displayedProject!==name) $("rallyJob").hidden=true;
     displayedProject=name;
     $("rallyFullCount").textContent=total;
@@ -311,6 +331,28 @@ window.autoRally = (() => {
     highlight.disabled=!selected;
     highlight.title=selected ? "Open the qualifying rallies as a separate edit" : "No rallies exceed the selected play time";
     highlight.onclick=()=>loadProject(name,{highlightOnly:true,snapshot});
+    // A completed analysis has not replaced the current edit. Export its
+    // measured selection directly until the user opens a project in the editor.
+    resultExport.hidden=!fresh || !selected;
+    resultExport.onclick=async()=>{
+      if (renderBusy) return;
+      const choice=await chooseHighlightExport(
+        `${selected} qualifying rallies · Auto Rally result`,
+        "BallTrack uses the saved Auto Rally playing area and table.");
+      if (choice==="cancel") return;
+      try {
+        const project=snapshot || await api("/api/projects/"+encodeURIComponent(name));
+        const setup=project.auto_rally, seconds=setup.highlight_seconds??8;
+        const stem=baseName(setup.video).replace(/\.[^.]+$/,"").slice(0,32);
+        const chosen=highlightClips(project.clips,seconds);
+        await submitHighlight({
+          video:setup.video, out_height:setup.out_height||0, intro_seconds:0,
+          tournament:`Highlight_over_${String(seconds).replace(".","p")}s_${stem}`,
+          rally_tracking:highlightTracking(choice,setup),
+          clips:chosen.map(({start,end,brightness,color})=>({start,end,brightness,color,slowmo:false})),
+        });
+      } catch(err) { status.textContent=err.message; }
+    };
     $("rallyProjects").hidden=false;
   }
   function projectChoices(project,snapshot=null) {
@@ -389,26 +431,25 @@ window.autoRally = (() => {
       const percent=result.percent||0;
       $("rallyProgress").value=percent;
       $("rallyPercent").textContent=percent.toFixed(1)+"%";
-      status.textContent=quick && result.status==="done" ? "Highlight exported" :
+      status.textContent=quick && result.status==="done" && !result.tracked_highlight_file ? "Highlight exported" :
         result.error||result.message||result.stage;
       if (!["cancelled","done","error"].includes(result.status)) {
-        timer.update(quick ? "export" : result.stage,percent);
+        timer.update(quick && !["tracking","tracked_export"].includes(result.stage) ? "export" : result.stage,percent);
         setTimeout(poll,1000); return;
       }
       timer.stop();
       id=null; localStorage.removeItem(jobKey); localStorage.removeItem(quickKey);
       refresh();
       $("rallyCancel").hidden=$("rallyProgressRow").hidden=true;
-      // The project CSV is saved before video rendering starts.
-      openFolder.hidden=!(result.output_file || result.highlight_file || result.rally_project);
+      openFolder.hidden=!(result.output_file || result.highlight_file || result.tracked_highlight_file);
       if (result.rally_project) {
-        showProjects(result.rally_project,result.rally_count,result.highlight_count);
+        showProjects(result.rally_project,result.rally_count,result.highlight_count,null,true);
         await loadProjectList();
       } else if (quick && snapshot) {
         try { sessionStorage.removeItem(snapshotKey); } catch {}
-        if (result.status==="done") {
+        if (result.status==="done" || result.output_file) {
           const selected=highlightClips(snapshot.clips,snapshot.auto_rally.highlight_seconds);
-          showProjects(snapshot.name,snapshot.clips.length,selected.length,snapshot);
+          showProjects(snapshot.name,snapshot.clips.length,selected.length,snapshot,true);
         }
       }
     }

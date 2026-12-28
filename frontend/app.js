@@ -3643,6 +3643,33 @@ async function exportFullSource() {
   }
 }
 
+function chooseHighlightExport(info, trackingInfo, includeFull = false) {
+  const dialog = $("highlightExport");
+  $("highlightExportInfo").textContent = info;
+  $("highlightTrackInfo").textContent = trackingInfo;
+  for (const button of dialog.querySelectorAll(".export-choice")) {
+    const files = (button.value === "both" ? 2 : 1) + Number(includeFull);
+    button.querySelector("span").textContent = files === 1 ? "1 file" : `${files} files`;
+  }
+  dialog.returnValue = "";
+  return new Promise(resolve => {
+    dialog.addEventListener("close", () => {
+      const choice = dialog.returnValue;
+      resolve(["clean","tracked","both"].includes(choice) ? choice : "cancel");
+    }, {once:true});
+    dialog.showModal();
+  });
+}
+
+function highlightTracking(choice, setup) {
+  if (choice === "clean") return undefined;
+  const {color, width, opacity, ms} = setup?.ball_track || {};
+  return {
+    video: setup?.video, area: setup?.area, corners: setup?.corners,
+    ball_track: {color, width, opacity, ms}, tracked_only: choice === "tracked",
+  };
+}
+
 async function startRender() {
   if (!clips.length) return;
   // Validate clips
@@ -3656,10 +3683,34 @@ async function startRender() {
       return;
     }
   }
-  // Under "auto for all", sources never shown in the player may still be
-  // waiting for their level — finish that before taking the busy flag
-  // (guardRenderBusy both checks and sets it, so it must run once).
+  const setup = rallySetup?.area && rallySetup.corners?.length === 4 &&
+    clips.some(c => c.video === rallySetup.video) ? rallySetup : null;
+  const choice = await chooseHighlightExport(
+    `${clips.length} events · ${resShortLabel(outHeight)} · Current edit`,
+    setup ? "BallTrack uses the area and table saved in Auto Rally." :
+      "BallTrack uses the full frame for events without a saved trail.");
+  if (choice === "cancel") return;
   await ensureAllAutoLevels();
+  await submitHighlight({
+    video: currentVideo || clips[0]?.video || "",
+    clips: clips.map(c => ({
+      start: c.start, end: c.end, slowmo: c.slowmo !== false, video: c.video,
+      trail: choice !== "clean" ? c.trail : c.trail?.speed ? {...c.trail, enabled:false} : undefined,
+      ...exportBrightness(c.video), crop: getCrop(c.video),
+    })),
+    rally_tracking: highlightTracking(choice, setup),
+    slow_percent: parseInt(els.slowSlider.value, 10),
+    intro_seconds: parseFloat(els.introSeconds.value || "0"),
+    tournament: els.tournament.value,
+    player1: els.player1.value,
+    player2: els.player2.value,
+    out_height: outHeight || 0,
+    texts: textsPayload(),
+    music: musicPayload(),
+  });
+}
+
+async function submitHighlight(body) {
   if (guardRenderBusy()) return;
   els.renderBtn.disabled = true;
   els.cancelBtn.disabled = false;
@@ -3672,18 +3723,6 @@ async function startRender() {
   els.progressMsg.textContent = "";
 
   try {
-    const body = {
-      video: currentVideo || (clips[0] && clips[0].video) || "",
-      clips: clips.map(c => ({ start: c.start, end: c.end, trail: c.trail, slowmo: c.slowmo !== false, video: c.video, ...exportBrightness(c.video), crop: getCrop(c.video) })),
-      slow_percent: parseInt(els.slowSlider.value, 10),
-      intro_seconds: parseFloat(els.introSeconds.value || "0"),
-      tournament: els.tournament.value,
-      player1: els.player1.value,
-      player2: els.player2.value,
-      out_height: outHeight || 0,
-      texts: textsPayload(),
-      music: musicPayload(),
-    };
     const res = await fetch("/api/render", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -3714,7 +3753,7 @@ function listenProgress(jobId) {
       els.progressMsg.textContent = p.message || "";
       if (p.status === "done") {
         es.close(); currentEventSource = null;
-        showResult(p.output_file);
+        showResult(p);
       } else if (p.status === "cancelled") {
         es.close(); currentEventSource = null;
         showRenderCancelled();
@@ -3743,7 +3782,7 @@ async function resolveJobAfterStreamLoss(jobId) {
     const res = await fetch(`/api/job/${jobId}`);
     if (res.ok) {
       const p = await res.json();
-      if (p.status === "done") return showResult(p.output_file);
+      if (p.status === "done") return showResult(p);
       if (p.status === "cancelled") return showRenderCancelled();
       if (p.status === "error") return showRenderError(p.error || p.message || "Render failed");
       setTimeout(() => { if (currentJobId === jobId) listenProgress(jobId); }, 1000);
@@ -3753,12 +3792,18 @@ async function resolveJobAfterStreamLoss(jobId) {
   showRenderError("Render job lost (server restarted?) — check the output folder, then export again.");
 }
 
-function showResult(filename) {
+function showResult(result) {
   renderBusy = false;
   currentJobId = null;
   els.progressBox.classList.add("hidden");
   els.resultBox.classList.remove("hidden");
-  els.resultFilename.textContent = filename;
+  const files = new Set([result.output_file, result.tracked_highlight_file].filter(Boolean));
+  els.resultFilename.replaceChildren(...Array.from(files, filename => {
+    const line = document.createElement("code");
+    line.textContent = filename;
+    return line;
+  }));
+  $("resultTitle").textContent = result.tracked_highlight_file ? result.message : "Done";
   refreshRenderSummary();
 }
 

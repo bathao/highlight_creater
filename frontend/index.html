@@ -248,6 +248,9 @@
           <button id="rallyLoadHighlight" type="button" class="btn small">
             Highlight <span id="rallyHighlightCount"></span>
           </button>
+          <button id="rallyResultExport" type="button" class="btn small" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#i-export"/></svg> Export Highlight…
+          </button>
         </div>
       </div>
       <div class="tabs" role="tablist" aria-label="Setup">
@@ -343,7 +346,7 @@
 
       <button id="renderBtn" class="btn render" disabled>
         <svg class="icon" aria-hidden="true"><use href="#i-export"/></svg>
-        <span>Export highlight video</span>
+        <span>Export highlight video…</span>
       </button>
 
       <div id="progressBox" class="progress hidden" role="status">
@@ -363,11 +366,8 @@
       </div>
 
       <div id="resultBox" class="result hidden" role="status">
-        <h3><span class="check">✓</span> Done</h3>
-        <div class="result-info">
-          <span class="muted">File:</span>
-          <code id="resultFilename">—</code>
-        </div>
+        <h3><span class="check">✓</span> <span id="resultTitle">Done</span></h3>
+        <div class="result-info" id="resultFilename"></div>
         <div class="row">
           <button id="openFolderBtn" type="button" class="btn primary">Open output folder</button>
           <button id="newRenderBtn" type="button" class="btn ghost">New render</button>
@@ -576,6 +576,26 @@
   </div>
 </div>
 
+<dialog id="highlightExport" aria-labelledby="highlightExportTitle" aria-describedby="highlightExportInfo">
+  <form method="dialog">
+    <div class="export-heading">
+      <h2 id="highlightExportTitle">Export highlight video</h2>
+      <button value="cancel" class="btn small ghost" aria-label="Cancel export">✕</button>
+    </div>
+    <p id="highlightExportInfo"></p>
+    <button value="clean" class="export-choice" autofocus>
+      <strong>Standard video</strong><span>1 file</span><small>Export without a ball trail.</small>
+    </button>
+    <button value="tracked" class="export-choice">
+      <strong>Highlight + Ball Track</strong><span>1 file</span><small>Export only the video with a ball trail.</small>
+    </button>
+    <button value="both" class="export-choice">
+      <strong>Both versions</strong><span>2 files</span><small>Save separate videos with and without the trail.</small>
+    </button>
+    <p id="highlightTrackInfo"></p>
+  </form>
+</dialog>
+
 <dialog id="rallyDialog" aria-labelledby="rallyTitle">
   <div class="rally-line">
     <h2 id="rallyTitle">Auto Rally</h2>
@@ -611,14 +631,14 @@
     <small id="rallyThresholdHint">Play time excludes padding.</small>
   </div>
   <div class="rally-line">
-    <small>Also saves a project and CSV.</small>
+    <small title="CSV location: workspace/ball/rallies/temp/">Also saves a project and keeps the CSV in temp.</small>
     <select id="rallyHeight" aria-label="Auto Rally resolution">
       <option value="0" selected>Original</option>
       <option value="1440">1440p</option>
       <option value="1080">1080p</option>
       <option value="720">720p</option>
     </select>
-    <button class="btn" id="rallyHighlightOnly" hidden title="Use this project's measured rallies for the current source, without running analysis again.">Export Highlight only</button>
+    <button class="btn" id="rallyHighlightOnly" hidden title="Use the measured rallies for this source, without running analysis again.">Export Highlight…</button>
     <button class="btn primary" id="rallyRun" disabled>Analyze &amp; Export</button>
   </div>
 </dialog>

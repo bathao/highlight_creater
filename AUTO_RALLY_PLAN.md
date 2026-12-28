@@ -11,28 +11,34 @@ Các tệp sau được lưu trên máy và nằm ngoài Git.
 
 - [Full Rallies · 95 pha](workspace/output/Full_Rallies_1214_QVinh_2-3_20261226_134146_dd3a47_20261226_134315.mp4)
 - [Highlight · 3 pha trên 8 giây](workspace/output/Highlight_over_8s_1214_QVinh_2-3_20261226_134146_dd3a47_20261226_134315.mp4)
-- [Bảng thời lượng và các pha được chọn](workspace/output/Rally_1214_QVinh_2-3_20261226_134146_dd3a47.csv)
+- [Bảng thời lượng và các pha được chọn](workspace/ball/rallies/temp/Rally_1214_QVinh_2-3_20261226_134146_dd3a47.csv)
 
 Khi xem lại, đối chiếu pha #93 được đánh dấu `review` tại 22:21,1–22:23,5 trên video gốc. Kiểm tra thêm đầu và cuối các pha #9, #52, #79 cùng những pha sát ngưỡng 8 giây.
 
 ## Cách dùng bản hiện tại
 
-**Độ sáng khi xuất video (28/12/2026).** Chọn video rồi bấm **Auto** hoặc chỉnh **Brightness** trong Setup trước khi mở Auto Rally. Cả **Full Rallies**, **Highlight** và **Export Highlight only** dùng cùng mức sáng, gain, gamma, độ tương phản và độ bão hòa màu như **Export Video**. Nếu bật **Auto for all sources**, ứng dụng chờ đo sáng xong và giữ các mức bạn đã chỉnh tay. AI vẫn phân tích video gốc.
+**Độ sáng khi xuất video (28/12/2026).** Chọn video rồi bấm **Auto** hoặc chỉnh **Brightness** trong Setup trước khi mở Auto Rally. Cả **Full Rallies**, **Highlight** và **Export Highlight…** dùng cùng mức sáng, gain, gamma, độ tương phản và độ bão hòa màu như **Export Video**. Nếu bật **Auto for all sources**, ứng dụng chờ đo sáng xong và giữ các mức bạn đã chỉnh tay. AI vẫn phân tích video gốc.
 
-Project mới lưu cả mức sáng và thông số đo của nguồn. Với project cũ chưa lưu độ sáng, mở project trước, chỉnh sáng rồi dùng **Export Video** cho toàn bộ danh sách hoặc **Export Highlight only** cho các pha vượt ngưỡng. Cả hai cách đều dùng lại các điểm cắt hiện có.
+Project mới lưu cả mức sáng và thông số đo của nguồn. Với project cũ chưa lưu độ sáng, mở project trước, chỉnh sáng rồi dùng **Export Video** cho toàn bộ danh sách hoặc **Export Highlight…** cho các pha vượt ngưỡng. Cả hai cách đều dùng lại các điểm cắt hiện có.
+
+**Chọn phiên bản khi xuất Highlight.** Mỗi lần bấm **Export highlight video**, **Export Highlight…** hoặc **Analyze & Export**, chọn **Standard video** để giữ hình sạch, **Highlight + Ball Track** để chỉ xuất Highlight có đường bóng, hoặc **Both versions** để lưu riêng cả hai. Riêng **Analyze & Export** luôn xuất thêm **Full Rallies**. Hai bản Highlight có cùng điểm cắt, thứ tự, độ sáng, màu sắc và độ phân giải.
+
+Ngay sau khi phân tích, dùng **Export Highlight…** dưới kết quả để xuất lại các pha đủ dài. Sau khi mở project, dùng **Export highlight video** để xuất toàn bộ danh sách đang chỉnh sửa, gồm cả các thay đổi về thứ tự, điểm cắt và replay. Nếu muốn lọc lại theo thời lượng, mở **Auto Rally** và chọn **Export Highlight…**.
+
+Với nguồn đã thiết lập Auto Rally, BallTrack chỉ tìm bóng trong **Area** và dùng biên của bốn góc bàn để ưu tiên đúng bàn. Bóng có thể bay ngoài mặt bàn. Ứng dụng lưu đường bóng riêng cho từng đoạn theo nguồn, điểm cắt, vùng chơi và góc bàn. Với nguồn khác, ứng dụng dùng vệt bóng của event nếu đã có, hoặc dò toàn khung hình. **Ball Track 24/25** nghĩa là cả 25 pha đều có trong video và 24 pha có vệt bóng. Nếu không dò được pha nào, ứng dụng báo lỗi và giữ các file đã xuất.
 
 1. Trên máy mới có NVIDIA CUDA, FFmpeg và uv, chạy `setup-rally.bat` để cài BallTrack và YOLO26s-Pose. Máy thử nghiệm đã có sẵn môi trường. Mở app qua `start.bat`, chọn video rồi **Auto Rally · Full match**.
 2. Nhập **Game 1 start** hoặc tua rồi chọn **Set from frame**. Có thể tua tiếp để chọn khung vẽ mà vẫn giữ mốc game 1. Kéo **Area** bao gồm bàn và hai người. Bấm bốn góc theo chu vi, hai góc đầu cùng cạnh dài. Nếu có nhiều bàn sát nhau, có thể vẽ thêm hai vùng đứng bằng **Players**.
 3. Đặt ngưỡng **Highlight** theo giây, mặc định **8**. Chọn **Analyze & Export**. Hệ thống quét từ mốc đã chọn, lưu project và số đo rồi dựng video ở tốc độ gốc. Độ phân giải mặc định **Original** giữ nguyên kích thước khung hình của video nguồn cho cả Full Rallies và Highlight. Có thể đóng tab khi server còn chạy. Nếu hủy, chạy lại cùng nguồn, mốc, Area và dữ liệu tracking để dùng lại các khối đã quét xong.
-4. Tải **Full Rallies** để xem mọi pha đã phát hiện theo thứ tự trận đấu. **Highlight** chỉ ghép những pha có thời lượng chơi lớn hơn ngưỡng. Một pha dài đúng 8 giây bị loại ở ngưỡng 8 dù clip có thêm đệm. Nếu không có pha đạt ngưỡng, chỉ xuất Full Rallies và báo số pha phù hợp bằng 0. Hai video dùng chung các đoạn đã mã hóa.
-5. Chọn **Open project** hoặc **Load saved project** để mở toàn bộ event. Trong **Auto Rally**, thay đổi ngưỡng để xem ngay số pha đủ dài trong project hiện tại. Bấm **Export Highlight only** để xuất riêng các pha đã đo của nguồn đang xem theo thứ tự và điểm cắt hiện tại, không phân tích lại. Có thể dùng tính năng này với project Auto Rally cũ. Nút bị khóa khi không có pha nào phù hợp.
+4. Tải **Full Rallies** để xem mọi pha đã phát hiện theo thứ tự trận đấu. **Highlight** chỉ ghép những pha có thời lượng chơi lớn hơn ngưỡng. Một pha dài đúng 8 giây bị loại ở ngưỡng 8 dù clip có thêm đệm. Nếu không có pha đạt ngưỡng, chỉ xuất Full Rallies và báo số pha phù hợp bằng 0. Full Rallies và Highlight thường dùng chung các đoạn đã mã hóa.
+5. Chọn **Open project** hoặc **Load saved project** để mở toàn bộ event. Trong **Auto Rally**, thay đổi ngưỡng để xem ngay số pha đủ dài trong project hiện tại. Bấm **Export Highlight…** để xuất riêng các pha đã đo của nguồn đang xem theo thứ tự và điểm cắt hiện tại, không phân tích lại. Có thể dùng tính năng này với project Auto Rally cũ. Nút bị khóa khi không có pha nào phù hợp.
 6. **Rally CSV** lưu bảng thời lượng tại lần chạy **Analyze & Export**. Cột `highlight_over_s` ghi ngưỡng, `in_highlight` bằng 1 nếu pha có trong Highlight và 0 nếu bị loại. Xuất riêng Highlight với ngưỡng khác giữ nguyên CSV gốc. Project lưu ngưỡng ở `auto_rally.highlight_seconds`.
 
 ### Thời lượng từng rally
 
 - `clips[i].rally.serve` là thời điểm ước tính bắt đầu động tác giao. `finish` là thời điểm ước tính pha đã ngã ngũ, sau khi xem tiếp để xác nhận. Cả hai tính bằng giây từ đầu file raw. `duration = finish - serve` được lưu ngay khi phân tích, độc lập với độ dài clip. Mỗi pha có `id`, `reason`, `confidence` và số mẫu tín hiệu hỗ trợ.
 - **Play** trong danh sách event hiển thị thời lượng pha. Rê chuột để xem mốc gốc. Dấu * gợi ý kiểm tra biên. `clip.start` và `clip.end` là điểm dựng, có thể đệm 0,45 giây trước và 0,30 giây sau. Chỉnh điểm dựng, đổi thứ tự hoặc bật replay không tính lại số đo. Ví dụ pha đầu QVinh giao lúc 94,1 giây, kết thúc lúc 95,7 giây, chơi 1,6 giây và clip dài 2,35 giây.
-- `workspace/projects/<tên>.json` là bản chỉnh sửa được. `workspace/ball/rallies/<tên>.json` giữ bản phân tích gốc. `workspace/output/<tên>.csv` giữ `rally_id`, `serve_s`, `finish_s`, `rally_duration_s`, các biên và độ dài clip ban đầu, mức tin cậy và lý do. Các tệp này có ngay cả khi dựng video bị gián đoạn sau khi phân tích xong.
+- `workspace/projects/<tên>.json` là bản chỉnh sửa được. `workspace/ball/rallies/<tên>.json` giữ bản phân tích gốc. `workspace/ball/rallies/temp/<tên>.csv` giữ `rally_id`, `serve_s`, `finish_s`, `rally_duration_s`, các biên và độ dài clip ban đầu, mức tin cậy và lý do. Các tệp này có ngay cả khi dựng video bị gián đoạn sau khi phân tích xong.
 
 ### Đã kiểm tra và giới hạn
 

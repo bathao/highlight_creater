@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 import json
 import mimetypes
 import os
@@ -507,15 +508,18 @@ class TableCalibration(BaseModel):
     corners: list[tuple[float, float]] = Field(min_length=4, max_length=4)
 
 
-class Trail(BaseModel):
-    key: str = Field(pattern=r"^[0-9a-f]{64}$")
-    enabled: bool = True
-    replay: bool = False
+class TrailStyle(BaseModel):
     color: str = Field(default="#d6ff4d", pattern=r"^#[0-9a-fA-F]{6}$")
     width: int = Field(default=7, ge=1, le=12)
     opacity: int = Field(default=90, ge=10, le=100)
     ms: int = Field(default=180, ge=50, le=500)
     hidden: list[tuple[float, float]] = Field(default_factory=list, max_length=128)
+
+
+class Trail(TrailStyle):
+    key: str = Field(pattern=r"^[0-9a-f]{64}$")
+    enabled: bool = True
+    replay: bool = False
     speed: bool = False
     calibrations: list[TableCalibration] = Field(default_factory=list, max_length=1024)
 
@@ -593,7 +597,28 @@ class RallyLook(BaseModel):
     frame_stats: Optional[dict] = None
 
 
+class RallyTracking(BaseModel):
+    video: str = ""
+    area: Optional[tuple[float, float, float, float]] = None
+    corners: Optional[list[tuple[float, float]]] = Field(default=None, min_length=4, max_length=4)
+    ball_track: TrailStyle
+    tracked_only: bool = False
+
+
+def _source_track(key, source, duration, area):
+    if key:
+        try:
+            track = ball.load(key, source, 0., duration)
+            if not track.get('region') or tuple(track['region']) == area:
+                return key
+        except ValueError:
+            pass
+    return None
+
+
 class RallySetup(TableCalibration):
+    tracked_only: bool = False
+    ball_track: Optional[TrailStyle] = None
     video: str
     look: RallyLook = Field(default_factory=RallyLook)
     highlight_seconds: float = Field(default=auto_rally.DEFAULT_HIGHLIGHT_SECONDS, ge=0, allow_inf_nan=False)
@@ -604,15 +629,8 @@ class RallySetup(TableCalibration):
     track_key: Optional[str] = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
-@app.post("/api/auto-rally")
-def start_rally(req: RallySetup):
-    source = _safe_source_path(req.video)
-    info = render.probe_video(source)
-    if req.start+.5 > info["duration"] or not req.start <= req.setup_frame < info["duration"]:
-        raise HTTPException(400, "Set game 1 start and choose a frame within the match.")
-    if req.out_height not in (0,720,1080,1440,2160) or len(req.players) not in (0,2):
-        raise HTTPException(400, "Check the output size and optional player zones.")
-    for l,t,r,b in [req.area,*req.players]:
+def _validate_rally_geometry(req, info, players=()):
+    for l,t,r,b in [req.area,*players]:
         if not (0<=l<r<=1 and 0<=t<b<=1 and r-l>=.04 and b-t>=.04):
             raise HTTPException(400, "Draw larger rectangles inside the video.")
     l,t,r,b = req.area
@@ -622,15 +640,23 @@ def start_rally(req: RallySetup):
         ball_speed.pixels_per_metre(req.corners,(info['width'],info['height']))
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/auto-rally")
+def start_rally(req: RallySetup):
+    source = _safe_source_path(req.video)
+    info = render.probe_video(source)
+    if req.start+.5 > info["duration"] or not req.start <= req.setup_frame < info["duration"]:
+        raise HTTPException(400, "Set game 1 start and choose a frame within the match.")
+    if req.out_height not in (0,720,1080,1440,2160) or len(req.players) not in (0,2):
+        raise HTTPException(400, "Check the output size and optional player zones.")
+    if req.tracked_only and not req.ball_track:
+        raise HTTPException(400, "Ball Track settings are missing.")
+    _validate_rally_geometry(req, info, req.players)
     cfg = req.model_dump(exclude={"look"})
     cfg.update(video=source.as_posix(),end=info['duration'],fps=info['fps'],has_audio=info['has_audio'])
-    if req.track_key:
-        try:
-            track = ball.load(req.track_key,source,0.,info['duration'])
-            if track.get('region') and tuple(track['region']) != req.area:
-                cfg['track_key'] = None
-        except ValueError:
-            cfg['track_key'] = None
+    cfg['track_key'] = (None if req.ball_track else
+                        _source_track(req.track_key, source, info['duration'], req.area))
     if not ball.PYTHON.exists() or not (ball.STORE/'models'/'yolo26s-pose.pt').exists():
         raise HTTPException(400, "Run setup-rally.bat first.")
     if not ball.LOCK.acquire(blocking=False):
@@ -809,6 +835,7 @@ class MusicModel(BaseModel):
 
 
 class RenderRequest(BaseModel):
+    rally_tracking: Optional[RallyTracking] = None
     video: str = ""  # fallback source for clips that don't specify their own
     clips: List[ClipModel]
     slow_percent: int = Field(ge=10, le=100, default=50)  # 50 = play at 50% speed
@@ -1028,9 +1055,30 @@ async def start_render(req: RenderRequest) -> JSONResponse:
         texts=texts,
         music=music,
     )
+    if req.rally_tracking:
+        settings = req.rally_tracking
+        cfg = settings.model_dump()
+        if bool(settings.area) != bool(settings.corners):
+            raise HTTPException(400, "Select both the playing area and the table in Auto Rally.")
+        sources = {c.video_path: None for c in clips}
+        for source in sources:
+            sources[source] = render.probe_video(source)
+        if settings.area:
+            source = resolve(settings.video) if settings.video else job.video_path
+            if source not in sources:
+                raise HTTPException(400, "The Auto Rally source is missing from this edit.")
+            _validate_rally_geometry(settings, sources[source])
+            cfg['video'] = source.as_posix()
+        if any(not 0 <= c.start < c.end <= sources[c.video_path]['duration']+.1 for c in clips):
+            raise HTTPException(400, "Choose events within their source videos.")
+        # A clean copy may keep a speed display, but never a ball trail.
+        plain = [replace(c, trail=dict(c.trail, enabled=False) if c.trail and c.trail.get('speed') else None)
+                 for c in clips]
+        t = threading.Thread(target=auto_rally.export_videos,
+                             args=(job, replace(job, clips=plain), clips, cfg, 'Highlight exported'), daemon=True)
+    else:
+        t = threading.Thread(target=render.run_job, args=(job,), daemon=True)
     render.register_job(job)
-
-    t = threading.Thread(target=render.run_job, args=(job,), daemon=True)
     t.start()
 
     return JSONResponse({"job_id": job.job_id})
@@ -1066,6 +1114,7 @@ def _job_payload(job: render.RenderJob) -> dict:
         "rally_count": job.rally_count,
         "highlight_count": len(job.highlight_indices),
         "highlight_file": job.highlight_file,
+        "tracked_highlight_file": job.tracked_highlight_file,
         "error": job.error,
     }
 

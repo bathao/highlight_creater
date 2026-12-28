@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from backend import auto_rally, render
+from backend import auto_rally, ball, render
 from tracking.rally import intervals, players, segment
 
 
@@ -23,6 +23,123 @@ def fixture(n=120, serves=(10,72)):
         flight[t+10:t+21]=True
     return (dict(video='test.mp4',start=92.,end=92.+n/10),
             (sides,sides.copy(),np.zeros((n,2)),flight,flight.copy(),flight.copy()))
+
+
+class TrackedHighlightTests(unittest.TestCase):
+    def setUp(self):
+        self.job = render.RenderJob('track', Path('source.mp4'), [], .5, 0, '', '', '', out_height=720)
+        self.clips = [render.Clip(i, i+1, False, self.job.video_path, brightness=20,
+                                  color={'gamma':1.1}) for i in (0, 2, 4)]
+        self.clean = render.RenderJob('track', self.job.video_path, self.clips, .5, 0, '', '', '',
+                                      highlight_basename='Highlight_over_5s', highlight_indices=[0,2],
+                                      out_height=720, cancel=self.job.cancel)
+        self.cfg = dict(video='source.mp4', ball_track={'width':8}, area=(0.,0.,.9,1.),
+                        corners=[(.2,.45),(.7,.45),(.7,.65),(.2,.65)], end=10.)
+        self.data = {'points':[[.1,.2,.5,1,0],[.2,.3,.5,1,0]]}
+
+    def finish(self, child):
+        child.status = 'done'
+        if child.highlight_basename:
+            child.output_file = 'Full.mp4'
+            child.highlight_file = 'Highlight.mp4' if child.highlight_indices else ''
+        else:
+            child.output_file = child.output_basename+'.mp4'
+
+    def export(self):
+        selected = [self.clips[i] for i in self.clean.highlight_indices]
+        with patch.object(render, 'run_job', side_effect=self.finish) as render_job:
+            auto_rally.export_videos(self.job, self.clean, selected, self.cfg, 'Full + Highlight', 78)
+        return render_job
+
+    def test_tracks_only_selected_and_keeps_missed_rallies(self):
+        with patch.object(ball, 'track_ranges', return_value=['key',None]) as track, \
+             patch.object(ball, 'load', return_value=self.data):
+            export = self.export()
+        self.assertEqual(self.job.status, 'done', self.job.error)
+        self.assertEqual(track.call_args.args[1:3], ([(0,1),(4,5)],self.cfg['area']))
+        self.assertEqual(export.call_count, 2)
+        self.assertEqual(self.job.tracked_highlight_file, 'Highlight_BallTrack_over_5s.mp4')
+        self.assertIn('Ball Track 1/2', self.job.message)
+        child = export.call_args.args[0]
+        self.assertEqual(child.out_height, 720)
+        self.assertEqual([(c.start,c.end) for c in child.clips], [(0,1),(4,5)])
+        self.assertFalse(child.highlight_indices)
+        first, second = child.clips
+        self.assertEqual(first.trail, dict(key='key',enabled=True,replay=False,width=8))
+        self.assertEqual((first.brightness,first.color), (20,{'gamma':1.1}))
+        self.assertIsNone(second.trail)
+        self.assertTrue(all(c.trail is None for c in self.clips))
+
+    def test_forces_rally_geometry_instead_of_unrelated_source_track(self):
+        self.cfg['track_key'] = 'other-detector'
+        self.cfg['ball_track']['hidden'] = [(4.15,4.18)]
+        self.data['points'].extend([[4.1,.2,.4,1,1],[4.2,.4,.5,1,1]])
+        with patch.object(ball, 'track_ranges', return_value=['a','b']) as track, patch.object(
+                ball, 'load', return_value=self.data):
+            export = self.export()
+        self.assertEqual(track.call_args.args[2:4], (self.cfg['area'], self.cfg['corners']))
+        first, second = export.call_args.args[0].clips
+        self.assertIsNone(first.trail_span)
+        self.assertEqual(first.trail['key'], 'a')
+        self.assertIsNone(second.trail)
+
+    def test_tracked_only_editor_keeps_edit_and_skips_plain_video(self):
+        self.cfg['tracked_only'] = True
+        self.clean.highlight_basename = ''
+        self.clean.highlight_indices = []
+        self.clean.intro_seconds = 3
+        self.clean.slow_ratio = .35
+        self.clips[0].slowmo = True
+        with patch.object(ball, 'track_ranges', return_value=['a']), patch.object(
+                ball, 'load', return_value=self.data), patch.object(render, 'run_job', side_effect=self.finish) as export:
+            auto_rally.export_videos(self.job, self.clean, self.clips[:1], self.cfg, 'Highlight')
+        self.assertEqual(self.job.status, 'done', self.job.error)
+        export.assert_called_once()
+        child = export.call_args.args[0]
+        self.assertEqual((child.intro_seconds, child.slow_ratio), (3, .35))
+        self.assertTrue(child.clips[0].slowmo)
+        self.assertFalse(self.job.highlight_file)
+        self.assertEqual(self.job.output_file, self.job.tracked_highlight_file)
+
+    def test_tracked_only_analysis_keeps_full_rallies(self):
+        self.cfg['tracked_only'] = True
+        self.clean.highlight_indices = []
+        with patch.object(ball, 'track_ranges', return_value=['a']), patch.object(
+                ball, 'load', return_value=self.data), patch.object(render, 'run_job', side_effect=self.finish) as export:
+            auto_rally.export_videos(self.job, self.clean, self.clips[:1], self.cfg, 'Full + Highlight', 78)
+        self.assertEqual(self.job.status, 'done', self.job.error)
+        self.assertEqual(export.call_count, 2)
+        self.assertEqual(self.job.output_file, 'Full.mp4')
+        self.assertFalse(self.job.highlight_file)
+        self.assertTrue(self.job.tracked_highlight_file)
+
+    def test_no_qualifiers_skip_tracking(self):
+        self.clean.highlight_indices = []
+        with patch.object(ball, 'track_ranges') as track:
+            self.assertEqual(self.export().call_count, 1)
+        track.assert_not_called()
+        self.assertEqual(self.job.status, 'done')
+        self.assertFalse(self.job.tracked_highlight_file)
+
+    def test_tracking_failure_preserves_clean_exports(self):
+        with patch.object(ball, 'track_ranges', return_value=[None,None]):
+            self.assertEqual(self.export().call_count, 1)
+        self.assertEqual(self.job.status, 'error')
+        self.assertIn('No reliable ball track', self.job.error)
+        self.assertEqual((self.job.output_file,self.job.highlight_file), ('Full.mp4','Highlight.mp4'))
+        self.assertFalse(self.job.tracked_highlight_file)
+        self.assertFalse(ball.LOCK.locked())
+
+    def test_cancel_during_tracking_releases_lock_and_keeps_clean_files(self):
+        def cancel(*args):
+            self.job.cancel.set()
+            raise RuntimeError('Tracking cancelled')
+        with patch.object(ball, 'track_ranges', side_effect=cancel):
+            self.assertEqual(self.export().call_count, 1)
+        self.assertEqual(self.job.status, 'cancelled')
+        self.assertEqual(self.job.highlight_file, 'Highlight.mp4')
+        self.assertFalse(self.job.tracked_highlight_file)
+        self.assertFalse(ball.LOCK.locked())
 
 
 class RallyTests(unittest.TestCase):
@@ -47,6 +164,8 @@ class RallyTests(unittest.TestCase):
                 auto_rally.run(job,cfg,projects,look)
             self.assertEqual(job.status,'done',job.error)
             detect.assert_called_once_with(job,cfg,root)
+            self.assertTrue((root/'temp'/(job.rally_project+'.csv')).is_file())
+            self.assertFalse(list(root.glob('*.csv')))
             saved=json.loads((projects/(job.rally_project+'.json')).read_text())
             self.assertNotIn('look',saved['auto_rally'])
             self.assertTrue(saved['brightness_auto'])
@@ -224,7 +343,8 @@ class RallyTests(unittest.TestCase):
                 self.assertEqual(job.error,'Test error')
                 saved=json.loads((projects/(job.rally_project+'.json')).read_text())
                 self.assertEqual(len(saved['clips']),2)
-                self.assertTrue((root/(job.rally_project+'.csv')).exists())
+                self.assertTrue((root/'temp'/(job.rally_project+'.csv')).is_file())
+                self.assertFalse(list(root.glob('*.csv')))
 
     def test_short_breaks_do_not_split_trajectory(self):
         self.assertEqual(intervals([True,False,True,False,False,True],1),[(0,3),(5,6)])
