@@ -8,6 +8,8 @@ window.autoRally = (() => {
   const video=document.createElement("video");
   video.muted=true;
   const jobKey="auto-rally-job", draftKey="auto-rally-setup", quickKey="auto-rally-highlight-job";
+  const startedKey="auto-rally-started";
+  const snapshotKey="auto-rally-quick-project";
   let id=localStorage.getItem(jobKey), submitting=false, tool="area";
   let cfg, anchor, ghost, ready=false, duration=0, frame=1/50, setupContext;
 
@@ -22,8 +24,8 @@ window.autoRally = (() => {
   function measuredRallies() {
     return clips.filter(c=>c.video===cfg.video && Number.isFinite(c.rally?.duration));
   }
-  function selectedRallies() {
-    return measuredRallies().filter(c=>c.rally.duration>threshold.valueAsNumber);
+  function highlightClips(source,seconds) {
+    return source.filter(c=>Number.isFinite(c.rally?.duration) && c.rally.duration>seconds);
   }
   function guide() {
     const count={area:cfg.area?1:0,corners:cfg.corners.length,players:cfg.players.length};
@@ -33,7 +35,8 @@ window.autoRally = (() => {
       btn.classList.toggle("marked",count[name]==={area:1,corners:4,players:2}[name]);
     }
     run.disabled=!valid() || submitting;
-    const total=measuredRallies().length, selected=selectedRallies().length;
+    const rallies=measuredRallies();
+    const total=rallies.length, selected=highlightClips(rallies,threshold.valueAsNumber).length;
     highlightOnly.hidden=!total;
     highlightOnly.disabled=submitting || !threshold.validity.valid || !selected;
     $("rallyThresholdHint").textContent=!threshold.validity.valid ? "Enter zero or more seconds." :
@@ -117,7 +120,7 @@ window.autoRally = (() => {
       trail.calibrations[0].corners : [];
     cfg={video:currentVideo,start:saved?.start??now,setup_frame:saved?.setup_frame??now,
          area:saved?.area||null,corners:[...(saved?.corners||table)],players:[...(saved?.players||[])],
-         track_key:trail?.key||null,out_height:saved?.out_height??1080,
+         track_key:trail?.key||null,out_height:saved?.out_height??0,
          highlight_seconds:saved?.highlight_seconds??8};
     tool=cfg.area?"corners":"area";
     ready=false; anchor=ghost=null;
@@ -215,27 +218,55 @@ window.autoRally = (() => {
   run.onclick=()=>submit(false);
   highlightOnly.onclick=()=>submit(true);
   async function submit(quick) {
-    if (id || submitting || !threshold.validity.valid || (!quick && !valid())) return;
-    const chosen=quick ? selectedRallies() : [];
-    if (quick && !chosen.length) return;
+    if (id || submitting) return;
     submitting=true;
     guide();
-    cfg.out_height=+$("rallyHeight").value;
-    cfg.highlight_seconds=threshold.valueAsNumber;
-    const seconds=cfg.highlight_seconds;
-    const stem=baseName(cfg.video).replace(/\.[^.]+$/,"").slice(0,32);
-    const payload=quick ? {
-      video:cfg.video, out_height:cfg.out_height, intro_seconds:0,
-      tournament:`Highlight_over_${String(seconds).replace(".","p")}s_${stem}`,
-      clips:chosen.map(({start,end})=>({start,end,slowmo:false}))
-    } : cfg;
+    let error;
     try {
+      if (brightnessAuto && !sourceMode[cfg.video]) {
+        help.textContent="Measuring source brightness…";
+        await ensureAutoLevel(cfg.video);
+        if (!dialog.open) return;
+        if (!sourceMode[cfg.video]) {
+          throw new Error("Could not measure brightness. Use Auto on a visible frame or set the slider manually.");
+        }
+      }
+      if (!threshold.validity.valid || (!quick && !valid())) return;
+      const all=quick ? measuredRallies() : [];
+      const chosen=highlightClips(all,threshold.valueAsNumber);
+      if (quick && !chosen.length) return;
+      cfg.out_height=+$("rallyHeight").value;
+      cfg.highlight_seconds=threshold.valueAsNumber;
+      const seconds=cfg.highlight_seconds;
+      const stem=baseName(cfg.video).replace(/\.[^.]+$/,"").slice(0,32);
+      const look=exportBrightness(cfg.video);
+      const stats=sourceStats[cfg.video], mode=sourceMode[cfg.video];
+      // Highlight-only renders don't create a server project. Keep the exact edit
+      // used at submission, even if the user changes clips while it renders.
+      const snapshot=quick ? {
+        video:cfg.video, auto_rally:{...cfg}, intro_seconds:0, slow_percent:50,
+        brightness_all:brightnessAll, brightness_auto:brightnessAuto,
+        source_stats:stats ? {[cfg.video]:stats} : {},
+        source_modes:mode ? {[cfg.video]:mode} : {},
+        clips:all.map(({video,start,end,rally})=>({video,start,end,rally,slowmo:false,...look}))
+      } : null;
+      const payload=quick ? {
+        video:cfg.video, out_height:cfg.out_height, intro_seconds:0,
+        tournament:`Highlight_over_${String(seconds).replace(".","p")}s_${stem}`,
+        clips:chosen.map(({start,end})=>({start,end,slowmo:false,...look}))
+      } : {
+        ...cfg, look:{...look,brightness_all:brightnessAll,brightness_auto:brightnessAuto,
+                      frame_stats:stats,source_mode:mode}
+      };
       const data=await api(quick?"/api/render":"/api/auto-rally",{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify(payload)});
       id=data.job_id;
+      localStorage.setItem(startedKey,String(Date.now()));
       localStorage.setItem(jobKey,id);
       if (quick) {
         localStorage.setItem(quickKey,id);
+        snapshot.name=`Rally_${stem.replace(/[^a-zA-Z0-9_-]/g,"_")}_${id}`;
+        try { sessionStorage.setItem(snapshotKey,JSON.stringify(snapshot)); } catch {}
         if (rallySetup?.video===cfg.video) {
           rallySetup.highlight_seconds=seconds;
           setupContext=JSON.stringify(rallySetup);
@@ -243,22 +274,107 @@ window.autoRally = (() => {
         }
       }
       saveDraft();
-      dialog.close(); watch();
+      dialog.close(); watch(snapshot);
     } catch(err) {
-      submitting=false; guide(); help.textContent=err.message;
-    } finally { submitting=false; refresh(); }
+      error=err.message;
+    } finally {
+      submitting=false;
+      if (dialog.open) {
+        guide();
+        if (error) help.textContent=error;
+      }
+      refresh();
+    }
   }
   $("rallyCancel").onclick=async()=>{
     if (!id) return;
     try { await api("/api/job/"+id+"/cancel",{method:"POST"}); }
     catch(err) { status.textContent=err.message; }
   };
-  function watch() {
+  const openFolder=$("rallyOpenFolder");
+  openFolder.addEventListener("click",openOutputFolder);
+
+  let displayedProject=null;
+  function clearProjects() {
+    displayedProject=null;
+    $("rallyProjects").hidden=true;
+    $("rallyLoad").onclick=$("rallyLoadHighlight").onclick=null;
+    if (!id) $("rallyJob").hidden=true;
+  }
+  function showProjects(name,total,selected,snapshot=null) {
+    if (displayedProject && displayedProject!==name) $("rallyJob").hidden=true;
+    displayedProject=name;
+    $("rallyFullCount").textContent=total;
+    $("rallyHighlightCount").textContent=selected;
+    $("rallyLoad").onclick=()=>loadProject(name,{snapshot});
+    const highlight=$("rallyLoadHighlight");
+    highlight.disabled=!selected;
+    highlight.title=selected ? "Open the qualifying rallies as a separate edit" : "No rallies exceed the selected play time";
+    highlight.onclick=()=>loadProject(name,{highlightOnly:true,snapshot});
+    $("rallyProjects").hidden=false;
+  }
+  function projectChoices(project,snapshot=null) {
+    if (!project.name?.startsWith("Rally_") || !project.auto_rally || !project.clips?.length) {
+      clearProjects();
+      return [];
+    }
+    // Match the original export, even if the dialog threshold has since changed.
+    const selected=highlightClips(project.clips,project.auto_rally.highlight_seconds??8);
+    if (!id) showProjects(project.name,project.clips.length,selected.length,snapshot);
+    return selected;
+  }
+
+  function startTimer() {
+    const started=Number(localStorage.getItem(startedKey)) || Date.now();
+    const remaining=$("rallyRemaining");
+    let baseline=null, lastPercent=0, finishAt=0;
+    function tick() {
+      const now=Date.now();
+      $("rallyElapsed").textContent=fmtClock(Math.floor((now-started)/1000));
+      remaining.textContent=finishAt>now ? `~${fmtClock(Math.ceil((finishAt-now)/1000))} left` : "Estimating…";
+    }
+    remaining.hidden=false;
+    tick();
+    const timer=setInterval(tick,1000);
+    return {
+      update(phase,percent) {
+        const now=Date.now();
+        // Measure export separately: cached analysis can jump ahead in seconds.
+        if (!baseline || phase!==baseline.phase || percent<lastPercent) {
+          baseline={phase,percent,time:now};
+          finishAt=0;
+        } else if (percent>lastPercent) {
+          // Only update the projected finish on real progress, not identical polls.
+          const elapsed=now-baseline.time;
+          if (elapsed>=5000) finishAt=now+elapsed*(100-percent)/(percent-baseline.percent);
+        }
+        lastPercent=percent;
+        tick();
+      },
+      stop() {
+        clearInterval(timer);
+        tick();
+        remaining.hidden=true;
+        localStorage.removeItem(startedKey);
+      }
+    };
+  }
+
+  function watch(snapshot=null) {
     const quick=localStorage.getItem(quickKey)===id;
+    if (quick && !snapshot) {
+      try {
+        const saved=JSON.parse(sessionStorage.getItem(snapshotKey));
+        if (saved?.name.endsWith("_"+id)) snapshot=saved;
+      } catch {}
+    }
+    const timer=startTimer();
     $("rallyJob").hidden=false;
-    $("rallyCsv").hidden=$("rallyLoad").hidden=$("rallyDownload").hidden=$("rallyHighlight").hidden=true;
-    $("rallyCancel").hidden=$("rallyProgress").hidden=false;
+    openFolder.hidden=true;
+    clearProjects();
+    $("rallyCancel").hidden=$("rallyProgressRow").hidden=false;
     $("rallyProgress").value=0;
+    $("rallyPercent").textContent="0%";
     status.textContent=quick?"Exporting Highlight…":"Starting Auto Rally…";
     async function poll() {
       let result;
@@ -270,35 +386,35 @@ window.autoRally = (() => {
         }
         result={status:"error",message:"Job no longer active. Reopen Auto Rally to resume the scan."};
       }
-      $("rallyProgress").value=result.percent||0;
+      const percent=result.percent||0;
+      $("rallyProgress").value=percent;
+      $("rallyPercent").textContent=percent.toFixed(1)+"%";
       status.textContent=quick && result.status==="done" ? "Highlight exported" :
         result.error||result.message||result.stage;
       if (!["cancelled","done","error"].includes(result.status)) {
+        timer.update(quick ? "export" : result.stage,percent);
         setTimeout(poll,1000); return;
       }
+      timer.stop();
       id=null; localStorage.removeItem(jobKey); localStorage.removeItem(quickKey);
       refresh();
-      $("rallyCancel").hidden=$("rallyProgress").hidden=true;
+      $("rallyCancel").hidden=$("rallyProgressRow").hidden=true;
+      // The project CSV is saved before video rendering starts.
+      openFolder.hidden=!(result.output_file || result.highlight_file || result.rally_project);
       if (result.rally_project) {
-        $("rallyCsv").href="/api/download/"+encodeURIComponent(result.rally_project+".csv");
-        $("rallyCsv").hidden=false;
+        showProjects(result.rally_project,result.rally_count,result.highlight_count);
         await loadProjectList();
-        $("rallyLoad").hidden=false;
-        $("rallyLoad").onclick=()=>{els.projectSelect.value=result.rally_project;updateProjectButtons();loadProject();};
-      }
-      if (!quick && result.output_file) {
-        $("rallyDownload").href="/api/download/"+encodeURIComponent(result.output_file);
-        $("rallyDownload").hidden=false;
-      }
-      const highlight=quick?result.output_file:result.highlight_file;
-      if (highlight) {
-        $("rallyHighlight").href="/api/download/"+encodeURIComponent(highlight);
-        $("rallyHighlight").hidden=false;
+      } else if (quick && snapshot) {
+        try { sessionStorage.removeItem(snapshotKey); } catch {}
+        if (result.status==="done") {
+          const selected=highlightClips(snapshot.clips,snapshot.auto_rally.highlight_seconds);
+          showProjects(snapshot.name,snapshot.clips.length,selected.length,snapshot);
+        }
       }
     }
     poll();
   }
   refresh();
   if (id) watch();
-  return {refresh};
+  return {refresh,clearProjects,projectChoices};
 })();

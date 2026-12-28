@@ -950,10 +950,19 @@ input[type="range"] {
 
 /* Full-match rally setup and results */
 #rallyOpen { width: 100%; margin-top: 9px; color: #78ecdf; background: #102d36; border-color: #226062; }
-#rallyJob { margin-top: 8px; padding: 10px; border-radius: 8px; background: #101a2e; }
-#rallyJob progress { width: 100%; accent-color: #68ecdb; }
-#rallyStatus { display: block; overflow-wrap: anywhere; margin: 4px 0 8px; }
-#rallyJob a { display: inline-block; font-size: 12px; color: #78ecdf; margin: 5px 6px 0 0; text-transform: none; }
+#rallyJob { margin-top: 8px; padding: 10px; border-radius: 8px; background: #101a2e; text-transform: none; letter-spacing: normal; }
+#rallyJob:not([hidden]) { display: grid; gap: 8px; }
+#rallyProgressRow, #rallyTiming { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+#rallyJob progress { flex: 1; min-width: 0; accent-color: #68ecdb; }
+#rallyPercent { color: #68ecdb; font-weight: 600; }
+#rallyStatus { overflow-wrap: anywhere; color: #b7c7dc; }
+#rallyTiming { justify-content: space-between; flex-wrap: wrap; color: #b7c7dc; }
+#rallyElapsed { color: #eef4ff; }
+#rallyRemaining { color: #78ecdf; }
+#rallyJob .btn { justify-content: center; }
+#rallyProjects:not([hidden]) { display: grid; gap: 6px; }
+#rallyProjects .btn { justify-content: space-between; padding: 9px 12px; }
+#rallyProjects .btn span { font-variant-numeric: tabular-nums; color: #78ecdf; font-weight: 600; }
 #rallyDialog { margin: auto; width: min(94vw,1040px); padding: 18px 22px; background: #10192a;
   border-radius: 16px; border: 1px solid #344562; color: #eef4ff; }
 #rallyDialog::backdrop { background: #050912d6; }

@@ -14,7 +14,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import (
@@ -573,8 +573,29 @@ def get_track(key: str):
         raise HTTPException(404, str(exc)) from exc
 
 
+class ColorModel(BaseModel):
+    """Smart-brightness look the frontend derived from the brightness level
+    (+ its frame analysis). Bounds are generous safety rails, not the UI's
+    range; see render.derive_color for the real mapping."""
+    gain: float = Field(ge=0.5, le=1.6, default=1.0)
+    gamma: float = Field(ge=0.5, le=2.0, default=1.0)
+    contrast: float = Field(ge=0.7, le=1.4, default=1.0)
+    saturation: float = Field(ge=0.0, le=2.0, default=1.0)
+
+
+class RallyLook(BaseModel):
+    """Effective export settings and the single source's editor state."""
+    brightness: float = Field(ge=-50, le=50, default=0)
+    color: Optional[ColorModel] = None
+    brightness_all: Optional[int] = Field(default=None, ge=-50, le=50)
+    brightness_auto: bool = False
+    source_mode: Optional[Literal["auto", "manual"]] = None
+    frame_stats: Optional[dict] = None
+
+
 class RallySetup(TableCalibration):
     video: str
+    look: RallyLook = Field(default_factory=RallyLook)
     highlight_seconds: float = Field(default=auto_rally.DEFAULT_HIGHLIGHT_SECONDS, ge=0, allow_inf_nan=False)
     setup_frame: float = Field(ge=0, allow_inf_nan=False)
     area: tuple[float, float, float, float]
@@ -601,7 +622,7 @@ def start_rally(req: RallySetup):
         ball_speed.pixels_per_metre(req.corners,(info['width'],info['height']))
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-    cfg = req.model_dump()
+    cfg = req.model_dump(exclude={"look"})
     cfg.update(video=source.as_posix(),end=info['duration'],fps=info['fps'],has_audio=info['has_audio'])
     if req.track_key:
         try:
@@ -617,7 +638,7 @@ def start_rally(req: RallySetup):
     try:
         job = render.RenderJob(uuid.uuid4().hex[:12],source,[],.5,0,'','','',out_height=req.out_height)
         render.register_job(job)
-        threading.Thread(target=auto_rally.run,args=(job,cfg,PROJ_DIR),daemon=True).start()
+        threading.Thread(target=auto_rally.run,args=(job,cfg,PROJ_DIR,req.look.model_dump()),daemon=True).start()
     except Exception:
         ball.LOCK.release()
         raise
@@ -746,16 +767,6 @@ class CropModel(BaseModel):
     y: float = Field(ge=0, le=1, default=0.0)
     w: float = Field(ge=0.1, le=1, default=1.0)
     h: float = Field(ge=0.1, le=1, default=1.0)
-
-
-class ColorModel(BaseModel):
-    """Smart-brightness look the frontend derived from the brightness level
-    (+ its frame analysis). Bounds are generous safety rails, not the UI's
-    range; see render.derive_color for the real mapping."""
-    gain: float = Field(ge=0.5, le=1.6, default=1.0)
-    gamma: float = Field(ge=0.5, le=2.0, default=1.0)
-    contrast: float = Field(ge=0.7, le=1.4, default=1.0)
-    saturation: float = Field(ge=0.0, le=2.0, default=1.0)
 
 
 class ClipModel(BaseModel):

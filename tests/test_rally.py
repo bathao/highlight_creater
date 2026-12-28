@@ -26,6 +26,53 @@ def fixture(n=120, serves=(10,72)):
 
 
 class RallyTests(unittest.TestCase):
+    def test_brightness_survives_project_and_dual_export(self):
+        cfg,features=fixture()
+        events=segment(cfg,features)
+        cfg['highlight_seconds']=0
+        stats=dict(p99=.94,sat=.43,mean=.28,hist=[1/32]*32)
+        look=dict(brightness=30,color=render.derive_color(30,stats),
+                  frame_stats=stats,brightness_auto=True,source_mode='auto')
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            projects=root/'projects'
+            projects.mkdir()
+            job=render.RenderJob('bright',root/'test.mp4',[],.5,0,'','','')
+            def finish(child):
+                child.status='done'
+            with patch.object(auto_rally,'ROOT',root),patch.object(render,'OUT_DIR',root), \
+                 patch.object(auto_rally,'cache_dir',return_value=root), \
+                 patch.object(auto_rally,'detect',return_value=events) as detect, \
+                 patch.object(render,'run_job',side_effect=finish) as export,patch.object(auto_rally.ball,'LOCK'):
+                auto_rally.run(job,cfg,projects,look)
+            self.assertEqual(job.status,'done',job.error)
+            detect.assert_called_once_with(job,cfg,root)
+            saved=json.loads((projects/(job.rally_project+'.json')).read_text())
+            self.assertNotIn('look',saved['auto_rally'])
+            self.assertTrue(saved['brightness_auto'])
+            self.assertEqual(saved['source_modes'],{cfg['video']:'auto'})
+            self.assertEqual(saved['source_stats'],{cfg['video']:stats})
+            child=export.call_args.args[0]
+            self.assertEqual(child.highlight_indices,[0,1])
+            self.assertEqual(len(child.clips),2)
+            for clip,data in zip(child.clips,saved['clips'],strict=True):
+                self.assertEqual(clip.brightness,data['brightness'])
+                self.assertEqual(clip.color,data['color'])
+                self.assertEqual((clip.brightness,clip.color),(30,look['color']))
+
+    def test_manual_global_and_legacy_brightness(self):
+        cfg,features=fixture()
+        events=segment(cfg,features)
+        for look in [{},dict(brightness=-10,brightness_all=-10),
+                     dict(brightness=0,source_mode='manual',brightness_auto=True)]:
+            p=auto_rally.project_data(cfg,events,'Auto',look)
+            self.assertEqual(p['brightness_all'],look.get('brightness_all'))
+            self.assertEqual(p['source_modes'].get(cfg['video']),look.get('source_mode'))
+            self.assertEqual(p['brightness_auto'],look.get('brightness_auto',False))
+            for clip in p['clips']:
+                self.assertEqual(clip['brightness'],look.get('brightness',0))
+                self.assertIsNone(clip['color'])
+
     def test_highlight_uses_strict_play_duration_and_preserves_order(self):
         project={'auto_rally':{},'clips':[]}
         for i,seconds in enumerate([8.,8.1,7.9,9.7],1):

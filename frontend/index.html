@@ -92,13 +92,25 @@
         </div>
         <button id="rallyOpen" type="button" class="btn" disabled>Auto Rally · Full match</button>
         <div id="rallyJob" hidden>
-          <progress id="rallyProgress" max="100"></progress>
+          <div id="rallyProgressRow">
+            <progress id="rallyProgress" max="100" aria-label="Auto Rally progress"></progress>
+            <span id="rallyPercent"></span>
+          </div>
           <small id="rallyStatus" role="status"></small>
+          <div id="rallyTiming">
+            <span>Elapsed <strong id="rallyElapsed"></strong></span>
+            <span id="rallyRemaining" title="Estimated time remaining based on processing speed"></span>
+          </div>
           <button class="btn small ghost" id="rallyCancel">Cancel</button>
-          <button class="btn small" id="rallyLoad" hidden>Open project</button>
-          <a id="rallyDownload" hidden>Full Rallies</a>
-          <a id="rallyHighlight" hidden>Highlight</a>
-          <a id="rallyCsv" hidden>Rally CSV</a>
+          <button id="rallyOpenFolder" type="button" class="btn primary" hidden>📁 Open output folder</button>
+        </div>
+        <div id="rallyProjects" hidden>
+          <button id="rallyLoad" type="button" class="btn small">
+            Open Project · Full Rallies <span id="rallyFullCount"></span>
+          </button>
+          <button id="rallyLoadHighlight" type="button" class="btn small">
+            Open Project · Highlight <span id="rallyHighlightCount"></span>
+          </button>
         </div>
       </div>
       <label>☀ Brightness: <span id="brightLabel">0%</span>
@@ -564,9 +576,9 @@
   <div class="rally-line">
     <small>Also saves a project and CSV.</small>
     <select id="rallyHeight" aria-label="Auto Rally resolution">
-      <option value="0">Original</option>
+      <option value="0" selected>Original</option>
       <option value="1440">1440p</option>
-      <option value="1080" selected>1080p</option>
+      <option value="1080">1080p</option>
       <option value="720">720p</option>
     </select>
     <button class="btn" id="rallyHighlightOnly" hidden title="Use this project's measured rallies for the current source, without running analysis again.">Export Highlight only</button>

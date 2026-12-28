@@ -62,8 +62,10 @@ def detect(job, cfg, cache):
     return json.loads((cache/'events.json').read_text(encoding='utf8'))
 
 
-def project_data(cfg, events, name):
+def project_data(cfg, events, name, look=None):
     video = cfg['video']
+    look = look or {}
+    frame_stats, mode = look.get('frame_stats'), look.get('source_mode')
     clips = []
     for i,e in enumerate(events,1):
         if not (cfg['start'] <= e['start'] <= e['serve'] < e['finish'] <= e['end'] <= cfg['end']):
@@ -73,11 +75,15 @@ def project_data(cfg, events, name):
         stats = dict(id=i, serve=e['serve'], finish=e['finish'],
                      duration=round(e['finish']-e['serve'],3), confidence=e['confidence'],
                      reason=e['reason'], ball_samples=e['crossings'], audio_onsets=e['onsets'])
-        clips.append(dict(video=video,start=e['start'],end=e['end'],slowmo=False,rally=stats))
+        clips.append(dict(video=video,start=e['start'],end=e['end'],slowmo=False,rally=stats,
+                          brightness=look.get('brightness',0),color=look.get('color')))
     if not clips:
         raise ValueError('No rallies verified. Check the start time and playing area.')
     return dict(name=name,video=video,clips=clips,tournament='',player1='',player2='',
-                slow_percent=50,intro_seconds=0,auto_rally=cfg,saved_at=time.time())
+                slow_percent=50,intro_seconds=0,auto_rally=cfg,saved_at=time.time(),
+                brightness_all=look.get('brightness_all'),brightness_auto=look.get('brightness_auto',False),
+                source_modes={video:mode} if mode else {},
+                source_stats={video:frame_stats} if frame_stats else {})
 
 
 def highlight_indices(project):
@@ -101,7 +107,7 @@ def write_csv(project, path):
                            rally['confidence'],rally['reason'],threshold,int(i in selected)])
 
 
-def run(job, cfg, projects):
+def run(job, cfg, projects, look=None):
     """Release detector lock before rendering. The project survives render failure."""
     job.status='running'
     job.stage='analysis'
@@ -113,7 +119,7 @@ def run(job, cfg, projects):
             suffix = time.strftime('%Y%m%d_%H%M%S')+'_'+job.job_id[:6]
             stem = re.sub('[^a-zA-Z0-9_-]', '_',job.video_path.stem)[:32]
             name = f'Rally_{stem}_{suffix}'
-            project = project_data(cfg,events,name)
+            project = project_data(cfg,events,name,look)
             if job.cancel.is_set():
                 raise RuntimeError('Cancelled')
             # Keep original observations independent of user edits to clip handles.
@@ -128,7 +134,8 @@ def run(job, cfg, projects):
             ball.LOCK.release()
         seconds = cfg.get('highlight_seconds', DEFAULT_HIGHLIGHT_SECONDS)
         job.highlight_indices = highlight_indices(project)
-        clips = [render.Clip(e['start'],e['end'],False,job.video_path) for e in events]
+        clips = [render.Clip(c['start'],c['end'],False,job.video_path,
+                             brightness=c['brightness'],color=c['color']) for c in project['clips']]
         label = str(float(seconds)).removesuffix('.0').replace('.', 'p')
         child = render.RenderJob(job.job_id,job.video_path,clips,.5,0,'','','',
                                  output_basename=f'Full_Rallies_{stem}_{suffix}',

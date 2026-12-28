@@ -557,6 +557,10 @@ function getColorParams(path) {
   return deriveColor(getBrightness(path), path ? sourceStats[path] : null);
 }
 
+function exportBrightness(path) {
+  return { brightness: getBrightness(path), color: getColorParams(path) };
+}
+
 // Luma percentile + mean HSV saturation of an RGBA buffer (any size).
 function computeFrameStats(data) {
   const hist = new Uint32Array(256);
@@ -716,13 +720,14 @@ function representativeTime(path) {
   return 3;
 }
 
-const autoPending = new Set();
+const autoPending = new Map();
 // Under "auto for all": give `path` its own level if it has none yet
 // (neither auto nor manual). Resolves when done; safe to call repeatedly.
-async function ensureAutoLevel(path) {
-  if (!brightnessAuto || !path || sourceMode[path] || autoPending.has(path)) return false;
-  autoPending.add(path);
-  try {
+function ensureAutoLevel(path) {
+  if (!brightnessAuto || !path || sourceMode[path]) return Promise.resolve(false);
+  // An export can start while the player is still measuring the same source.
+  if (autoPending.has(path)) return autoPending.get(path);
+  const pending = (async () => {
     let st = sourceStats[path] || null;
     if (!st) st = await analyzeSourceOffscreen(path, representativeTime(path));
     if (!brightnessAuto || sourceMode[path]) return false; // mode changed / user intervened meanwhile
@@ -733,9 +738,9 @@ async function ensureAutoLevel(path) {
     if (path === currentVideo) { applyPlayerBrightness(); updateBrightnessControl(); }
     saveState();
     return true;
-  } finally {
-    autoPending.delete(path);
-  }
+  })().finally(() => autoPending.delete(path));
+  autoPending.set(path, pending);
+  return pending;
 }
 
 // Every known source (events + the one in the player) that still lacks a
@@ -3144,7 +3149,7 @@ function currentProjectPayload(name) {
     slow_percent: parseInt(els.slowSlider.value, 10),
     video: currentVideo || (clips[0] && clips[0].video) || "",
     auto_rally: rallySetup,
-    clips: clips.map(c => ({ start: c.start, end: c.end, rally: c.rally, trail: c.trail, slowmo: c.slowmo !== false, video: c.video || "", brightness: getBrightness(c.video), color: getColorParams(c.video), crop: getCrop(c.video) })),
+    clips: clips.map(c => ({ start: c.start, end: c.end, rally: c.rally, trail: c.trail, slowmo: c.slowmo !== false, video: c.video || "", ...exportBrightness(c.video), crop: getCrop(c.video) })),
     brightness_all: brightnessAll,
     brightness_auto: brightnessAuto,
     source_modes: { ...sourceMode },
@@ -3306,6 +3311,7 @@ function newProject() {
   sourceMode = {};
   sourceTrails = {};
   rallySetup = null;
+  window.autoRally?.clearProjects();
   sourceStats = {};
   sourceCrop = {};
   sourceTrim = {};
@@ -3329,18 +3335,30 @@ function newProject() {
   flashTopMessage("Started a new project.");
 }
 
-async function loadProject() {
-  const name = els.projectSelect.value;
+async function loadProject(name = els.projectSelect.value, { highlightOnly = false, snapshot = null } = {}) {
   if (!name) return;
-  if (clips.length && !confirm(`Loading "${name}" will replace the current ${clips.length} events. Continue?`)) return;
+  const target = highlightOnly ? name.replace(/^Rally_/, "Highlight_") : name;
+  if (clips.length && !confirm(`Loading "${target}" will replace the current ${clips.length} events. Continue?`)) return;
   try {
-    const res = await fetch(`/api/projects/${encodeURIComponent(name)}`);
-    if (!res.ok) throw new Error(await res.text());
-    const p = await res.json();
-    clips = []; // reset before applying
-    applyProjectPayload(p);
-    els.projectName.value = name;
-    flashTopMessage(`✓ Loaded "${name}"`);
+    let p;
+    if (snapshot) {
+      p = structuredClone(snapshot);
+    } else {
+      const res = await fetch(`/api/projects/${encodeURIComponent(name)}`);
+      if (!res.ok) throw new Error(await res.text());
+      p = await res.json();
+    }
+    const selected = window.autoRally?.projectChoices(p, snapshot) || [];
+    if (highlightOnly && !selected.length) {
+      flashTopMessage("No rallies qualify for Highlight.");
+      return;
+    }
+    applyProjectPayload(highlightOnly ? { ...p, name: target, clips: selected } : p);
+    // A filtered edit is a separate draft. Never leave the full project selected for saving/deleting.
+    els.projectSelect.value = highlightOnly || snapshot ? "" : name;
+    updateProjectButtons();
+    els.projectName.value = target;
+    flashTopMessage(`✓ Loaded "${target}"`);
   } catch (e) {
     flashTopMessage(`Load error: ${e.message || e}`);
   }
@@ -3422,8 +3440,7 @@ async function exportSingleClip(clip, includeSlowmo) {
       slow_percent: parseInt(els.slowSlider.value, 10),
       label: `clip${idx}`,
       out_height: outHeight || 0,
-      brightness: getBrightness(clipVideo),
-      color: getColorParams(clipVideo),
+      ...exportBrightness(clipVideo),
       crop: getCrop(clipVideo),
     };
     const res = await fetch("/api/export-clip", {
@@ -3476,8 +3493,7 @@ async function exportFullSource() {
     const body = {
       video,
       out_height: outHeight || 0,
-      brightness: b,
-      color: getColorParams(video),
+      ...exportBrightness(video),
       crop: getCrop(video),
       trail: sourceTrails[video],
       start: trim ? trim.start : null,   // seconds on the source; null = from the start
@@ -3531,7 +3547,7 @@ async function startRender() {
   try {
     const body = {
       video: currentVideo || (clips[0] && clips[0].video) || "",
-      clips: clips.map(c => ({ start: c.start, end: c.end, trail: c.trail, slowmo: c.slowmo !== false, video: c.video, brightness: getBrightness(c.video), color: getColorParams(c.video), crop: getCrop(c.video) })),
+      clips: clips.map(c => ({ start: c.start, end: c.end, trail: c.trail, slowmo: c.slowmo !== false, video: c.video, ...exportBrightness(c.video), crop: getCrop(c.video) })),
       slow_percent: parseInt(els.slowSlider.value, 10),
       intro_seconds: parseFloat(els.introSeconds.value || "0"),
       tournament: els.tournament.value,
@@ -4065,7 +4081,7 @@ els.previewBar.querySelectorAll("[data-pv-seek]").forEach(b =>
 
 els.saveProjectBtn.addEventListener("click", saveProject);
 els.newProjectBtn.addEventListener("click", newProject);
-els.loadProjectBtn.addEventListener("click", loadProject);
+els.loadProjectBtn.addEventListener("click", () => loadProject());
 els.deleteProjectBtn.addEventListener("click", deleteProject);
 els.projectSelect.addEventListener("change", updateProjectButtons);
 els.projectName.addEventListener("keydown", (e) => {
