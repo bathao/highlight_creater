@@ -37,7 +37,7 @@ window.ballTrail = (() => {
     }
     const style = source?.trail;
     sourceButton.disabled = !source || pvMode;
-    sourceButton.textContent = style ? "● Ball trail · Full source" : "Track ball · Full source";
+    sourceButton.textContent = style ? "● Ball trail" : "Track ball";
     sourceButton.classList.toggle("tracked", !!visible(style));
     $("sourceTrailInfo").textContent = source
       ? [fmtClock(duration), style ? visible(style) ? "On" : "Off" : ""].filter(Boolean).join(" · ")
@@ -67,7 +67,6 @@ window.ballTrail = (() => {
         pending.delete(key);
         if (active?.trail?.key === key) {
           sync();
-          if (!panel.hidden) panel.scrollIntoView({block:"end"});
         }
         draw(player.currentTime);
       });
@@ -89,7 +88,7 @@ window.ballTrail = (() => {
 
   function open(clip) {
     if (busy && active !== clip) {
-      panel.scrollIntoView({block:"nearest"});
+      showTrailPanel();
       return;
     }
     if (active !== clip) {
@@ -100,12 +99,13 @@ window.ballTrail = (() => {
     }
     preferred = active = clip;
     panel.hidden = false;
+    showTrailPanel();
     if (clip.trail) {
       failures.delete(clip.trail.key);
       load(clip.trail.key);
     }
     sync();
-    panel.scrollIntoView({ block: "end", behavior: "instant" });
+    panel.scrollTop = 0;
     draw(player.currentTime);
   }
 
@@ -246,7 +246,6 @@ window.ballTrail = (() => {
       busy = false;
       jobId = "";
       refresh();
-      if (active) panel.scrollIntoView({block:"end"});
       if (message) {
         if (panel.hidden) flashTopMessage(message);
         else status.textContent = message;

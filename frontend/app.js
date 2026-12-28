@@ -18,13 +18,11 @@ const els = {
   brightLabel: $("brightLabel"),
   brightReset: $("brightReset"),
   brightAll: $("brightAll"),
-  brightAllText: $("brightAllText"),
   brightHint: $("brightHint"),
   brightAuto: $("brightAuto"),
   brightAnalyze: $("brightAnalyze"),
   brightAutoBtn: $("brightAutoBtn"),
   brightAutoAll: $("brightAutoAll"),
-  brightAutoAllText: $("brightAutoAllText"),
   volSlider: $("volSlider"),
   volBtn: $("volBtn"),
   fsBtn: $("fsBtn"),
@@ -81,6 +79,7 @@ const els = {
   pvNext: $("pvNext"),
   pvPhase: $("pvPhase"),
   pvTime: $("pvTime"),
+  pvScrubber: $("pvScrubber"),
   pvExit: $("pvExit"),
 
   clipsBody: $("clipsBody"),
@@ -123,7 +122,6 @@ const els = {
   renderBtn: $("renderBtn"),
   renderSummary: $("renderSummary"),
   resolutionSelect: $("resolutionSelect"),
-  resHint: $("resHint"),
   progressBox: $("progressBox"),
   progressStage: $("progressStage"),
   progressPct: $("progressPct"),
@@ -1160,7 +1158,7 @@ async function selectVideo(path) {
     els.player.removeAttribute("src");
     els.player.load();
     els.overlay.classList.remove("hidden");
-    els.playerInfo.textContent = "No video selected";
+    els.playerInfo.textContent = "";
     updatePickLabel();
     applyPlayerBrightness();
     updateBrightnessControl();
@@ -1189,11 +1187,12 @@ async function selectVideo(path) {
   renderTextOverlays();
   // Probe for fps / resolution
   const info = await probeVideo(path);
+  if (path !== currentVideo) return;
   if (info) {
     videoFps = info.fps || 30;
-    els.playerInfo.textContent = `${baseName(path)} · ${info.width}×${info.height} @ ${videoFps} fps`;
+    els.playerInfo.textContent = `${info.width} × ${info.height}  ·  ${videoFps} fps`;
   } else {
-    els.playerInfo.textContent = baseName(path);
+    els.playerInfo.textContent = "";
   }
   refreshResolutionOptions();
   updateExportSourceControl();   // duration is known now
@@ -1213,11 +1212,12 @@ function dirName(p) {
 // Primary: ask the server to open the native OS "Open file" dialog (real
 // Windows Explorer). Fall back to the in-app browser modal if unavailable.
 async function openBrowse() {
+  if (pvMode) pvExit();
   const initDir = (currentVideo && /[\\/]/.test(currentVideo))
     ? dirName(currentVideo)
     : (lastBrowseDir || "");
   const prevLabel = els.pickVideoLabel.textContent;
-  els.pickVideoBtn.disabled = true;
+  $("chooseVideo").disabled = els.pickVideoBtn.disabled = true;
   els.pickVideoLabel.textContent = "Opening file dialog…";
   try {
     const res = await fetch("/api/pick-file", {
@@ -1234,7 +1234,7 @@ async function openBrowse() {
   } catch (e) {
     openBrowseModal();          // graceful fallback to the in-app browser
   } finally {
-    els.pickVideoBtn.disabled = false;
+    $("chooseVideo").disabled = els.pickVideoBtn.disabled = false;
     els.pickVideoLabel.textContent = currentVideo ? baseName(currentVideo) : prevLabel;
   }
 }
@@ -1343,7 +1343,7 @@ async function refreshResolutionOptions() {
   if (!sel) return;
   const src = canvasSourceVideo();
   if (!src) {
-    sel.innerHTML = `<option value="0">Auto — pick a source video</option>`;
+    sel.innerHTML = `<option value="0">Auto</option>`;
     sel.value = "0";
     sel.disabled = true;
     return;
@@ -1616,6 +1616,7 @@ function updateSlowLabel() {
   els.slowLabel.textContent = `${v}%`;
   const factor = 100 / v;
   els.slowHint.textContent = `Plays at ${v}% of real speed (${factor.toFixed(2)}× slower)`;
+  els.slowSlider.title = els.slowHint.textContent;
   saveState();
   refreshRenderSummary();
 }
@@ -1625,12 +1626,12 @@ function setCaptureState(active, t = null) {
   if (active) {
     captureStart = t;
     els.highlightBtn.classList.add("recording");
-    els.highlightText.textContent = `End highlight @ ${fmt(t)}`;
+    els.highlightText.textContent = "End highlight";
     els.captureStatus.textContent = `● Capturing — start @ ${fmt(t)}`;
   } else {
     captureStart = null;
     els.highlightBtn.classList.remove("recording");
-    els.highlightText.textContent = "Highlight start/end";
+    els.highlightText.textContent = "Mark highlight";
     els.captureStatus.textContent = "";
   }
 }
@@ -1681,6 +1682,7 @@ function undoClips() {
   if (!clipUndoStack.length) return;
   clips = clipUndoStack.pop();
   renderClipsTable();
+  selectEvent(selectedIndex(), true);
   refreshResolutionOptions();
   saveState();
   updateUndoBtn();
@@ -1693,6 +1695,8 @@ function addClip(start, end) {
   // New highlight events default to no slow-motion (SLO unchecked).
   clips.push({ id: nextClipId++, start, end, slowmo: false, video: currentVideo });
   renderClipsTable();
+  if (!dock.classList.contains("collapsed")) showDock($("eventsTab"));
+  selectEvent(clips.length - 1, true);
   refreshResolutionOptions();
   saveState();
 }
@@ -1707,73 +1711,140 @@ function sourceList() {
   }
   return seen;
 }
-function sourceBadge(video) {
-  const i = sourceList().indexOf(video);
-  return i >= 0 ? `V${i + 1}` : "—";
-}
-
 function removeClip(id) {
   pushClipUndo();
+  const next = selectedIndex();
   clips = clips.filter(c => c.id !== id);
+  selectedClipId = clips[Math.min(next, clips.length - 1)]?.id ?? null;
   renderClipsTable();
   refreshResolutionOptions();
   saveState();
 }
 
-function moveClip(id, dir) {
-  const i = clips.findIndex(c => c.id === id);
-  if (i < 0) return;
-  const j = i + dir;
-  if (j < 0 || j >= clips.length) return;
-  pushClipUndo();
-  [clips[i], clips[j]] = [clips[j], clips[i]];
-  renderClipsTable();
-  refreshResolutionOptions();  // reorder may change clip[0] = the canvas source
-  saveState();
+// Selection follows the clip ID, even when the editor changes its position.
+let selectedClipId = null;
+const eventsPanel = $("eventsPanel");
+const eventNumber = $("eventNumber");
+const eventTarget = $("eventTarget");
+
+function selectedIndex() {
+  return clips.findIndex(c => c.id === selectedClipId);
 }
 
-// Move `draggedId` to sit just before/after `targetId` (used by drag & drop).
-// Same effect as repeated moveClip but in one gesture — handy for 30-50 events.
-function reorderClips(draggedId, targetId, before) {
-  if (draggedId === targetId) return;
-  const fromIdx = clips.findIndex(c => c.id === draggedId);
-  const targetIdx = clips.findIndex(c => c.id === targetId);
-  if (fromIdx < 0 || targetIdx < 0) return;
+function updateMoveButton() {
+  const target = eventTarget.valueAsNumber;
+  $("moveEvent").disabled = !Number.isInteger(target) || target < 1 ||
+    target > clips.length || target === selectedIndex() + 1;
+}
+
+function selectEvent(index, reveal = false) {
+  const clip = clips[index];
+  if (selectedClipId !== clip?.id) eventTarget.value = "";
+  selectedClipId = clip?.id ?? null;
+  $("eventNav").hidden = !clips.length;
+  eventNumber.max = eventTarget.max = clips.length;
+  eventNumber.value = clip ? index + 1 : "";
+  $("prevEvent").disabled = index <= 0;
+  $("nextEvent").disabled = index >= clips.length - 1;
+  updateMoveButton();
+  const row = els.clipsBody.rows[index];
+  const old = els.clipsBody.querySelector('[aria-current="true"]');
+  if (old !== row) {
+    old?.removeAttribute("aria-current");
+    row?.setAttribute("aria-current", "true");
+  }
+  if (!reveal || !row || !eventsPanel.clientHeight) return;
+  // Scroll only the list. Keep the selected event clear of its sticky header.
+  const frame = eventsPanel.getBoundingClientRect();
+  const top = frame.top + row.closest("table").tHead.offsetHeight;
+  const rect = row.getBoundingClientRect();
+  if (rect.top < top || rect.bottom > frame.bottom) {
+    eventsPanel.scrollTop += rect.top - (top + frame.bottom - rect.height) / 2;
+  }
+}
+
+function reviewEvent(index) {
+  if (!clips[index]) return;
+  selectEvent(index, true);
+  previewClip(clips[index]);
+}
+$("prevEvent").onclick = () => reviewEvent(selectedIndex() - 1);
+$("nextEvent").onclick = () => reviewEvent(selectedIndex() + 1);
+for (const input of [eventNumber, eventTarget]) {
+  input.onfocus = () => {
+    if (pvMode) els.player.pause();
+    input.select();
+  };
+}
+eventNumber.onchange = () => {
+  const index = eventNumber.valueAsNumber - 1;
+  selectEvent(clips[index] ? index : selectedIndex(), true);
+};
+eventNumber.onkeydown = e => {
+  if (e.key === "Enter") {
+    const index = eventNumber.valueAsNumber - 1;
+    eventNumber.blur();
+    reviewEvent(index);
+  }
+  if (e.key === "Escape") {
+    eventNumber.value = selectedIndex() + 1;
+    eventNumber.blur();
+    e.stopPropagation();
+  }
+};
+eventTarget.oninput = updateMoveButton;
+eventTarget.onkeydown = e => {
+  if (e.key === "Enter") $("moveEvent").click();
+};
+$("moveEvent").onclick = () => {
+  moveToIndex(selectedClipId, eventTarget.valueAsNumber - 1);
+  eventTarget.blur();
+};
+
+// Buttons, drag-and-drop and direct moves share a single undoable operation.
+// The destination is the final zero-based index after removing the old row.
+function moveToIndex(id, index) {
+  const from = clips.findIndex(c => c.id === id);
+  if (from < 0 || from === index || !Number.isInteger(index) || !clips[index]) return;
   pushClipUndo();
-  const [moved] = clips.splice(fromIdx, 1);
-  // Recompute the target index after removing the dragged item, then insert.
-  let insertIdx = clips.findIndex(c => c.id === targetId);
-  if (!before) insertIdx += 1;
-  clips.splice(insertIdx, 0, moved);
+  const [moved] = clips.splice(from, 1);
+  clips.splice(index, 0, moved);
+  eventTarget.value = "";
   renderClipsTable();
-  refreshResolutionOptions();  // reorder may change clip[0] = the canvas source
+  selectEvent(index, true);
+  refreshResolutionOptions();
   saveState();
 }
 
 function renderClipsTable() {
+  clearDrag();
   window.ballTrail?.refresh();
   els.clipCount.textContent = clips.length;
+  dock.classList.toggle("empty", !clips.length);
+  $("clearClips").disabled = !clips.length;
   if (!clips.length) {
-    els.clipsBody.innerHTML = `<tr class="empty"><td colspan="7">No events yet. Click <b>Highlight start/end</b> to mark one.</td></tr>`;
+    selectEvent(-1);
+    els.clipsBody.innerHTML = `<tr class="empty"><td colspan="7">Press <kbd>I</kbd> then <kbd>O</kbd> to mark a highlight, or use Auto Rally.</td></tr>`;
     refreshRenderSummary();
     return;
   }
   els.clipsBody.innerHTML = "";
+  const sources = sourceList();
   clips.forEach((c, idx) => {
     const tr = document.createElement("tr");
     tr.dataset.id = c.id;
     const checked = c.slowmo === false ? "" : "checked";
     const srcVideo = c.video || "";
     tr.innerHTML = `
+      <td class="cell-num"><span class="drag-grip" title="Drag to reorder">⠿</span><span class="num">${idx + 1}</span></td>
       <td class="cell-check">
         <input type="checkbox" data-id="${c.id}" data-field="slowmo" ${checked}
                title="Slow-motion for this event (uncheck = real-speed only)" />
       </td>
-      <td class="cell-num"><span class="drag-grip" title="Drag to reorder">⠿</span><span class="num">${idx + 1}</span></td>
-      <td class="src"><span class="src-badge" title="${srcVideo.replace(/"/g, "&quot;")}">${sourceBadge(srcVideo)}</span></td>
-      <td><input class="t-input" data-id="${c.id}" data-field="start" value="${fmt(c.start)}" /></td>
-      <td><input class="t-input" data-id="${c.id}" data-field="end" value="${fmt(c.end)}" /></td>
-      <td class="dur">${(c.end - c.start).toFixed(1)}s${c.rally ?
+      <td class="src"><span class="src-badge" title="${srcVideo.replace(/"/g, "&quot;")}">V${sources.indexOf(srcVideo) + 1}</span></td>
+      <td><input class="t-input" data-id="${c.id}" data-field="start" aria-label="Event ${idx+1} start" value="${fmt(c.start)}" /></td>
+      <td><input class="t-input" data-id="${c.id}" data-field="end" aria-label="Event ${idx+1} end" value="${fmt(c.end)}" /></td>
+      <td class="dur"><span>${(c.end - c.start).toFixed(1)}s</span>${c.rally ?
         `<small class="rally-length" title="Estimated play on source · ${fmt(+c.rally.serve)} – ${fmt(+c.rally.finish)} · excludes padding${c.rally.confidence==="review"?" · Check boundaries":""}">Play ${Number(c.rally.duration).toFixed(2)}s${c.rally.confidence==="review"?" *":""}</small>` : ""}</td>
       <td class="actions">
         <button data-act="preview" data-id="${c.id}" title="Preview event">▶</button>
@@ -1782,19 +1853,27 @@ function renderClipsTable() {
         <button data-act="del" data-id="${c.id}" class="del" title="Delete">✕</button>
         <span class="actions-sep"></span>
         <button data-act="trail" data-id="${c.id}" class="trail-btn${c.trail?.enabled || c.trail?.speed ? ' tracked' : ''}"
-                title="Track the ball or edit its trail">${c.trail ? '● Trail' : 'Track ball'}</button>
+                title="Track the ball or edit its trail">${c.trail ? '● ' : ''}Trail</button>
         <button data-act="export" data-id="${c.id}" class="btn-exp real"
                 title="Export this event (separate file, real-speed only)">Export</button>
         <button data-act="exportSlow" data-id="${c.id}" class="btn-exp slow"
-                title="Export real-speed + slow-motion replay">Export + Replay</button>
+                title="Export real-speed + slow-motion replay"><span>Export&nbsp;</span>+ Replay</button>
       </td>
     `;
     els.clipsBody.appendChild(tr);
   });
+  selectEvent(Math.max(0, selectedIndex()));
   refreshRenderSummary();
 }
 
+els.clipsBody.addEventListener("focusin", e => {
+  const row = e.target.closest("tr[data-id]");
+  if (row) selectEvent(row.sectionRowIndex);
+});
 els.clipsBody.addEventListener("click", (e) => {
+  const row = e.target.closest("tr[data-id]");
+  if (!row) return;
+  selectEvent(row.sectionRowIndex);
   const btn = e.target.closest("button[data-act]");
   if (!btn) return;
   const id = parseInt(btn.dataset.id, 10);
@@ -1802,8 +1881,8 @@ els.clipsBody.addEventListener("click", (e) => {
   if (!clip) return;
   switch (btn.dataset.act) {
     case "del":         removeClip(id); break;
-    case "up":          moveClip(id, -1); break;
-    case "down":        moveClip(id, +1); break;
+    case "up":          moveToIndex(id, row.sectionRowIndex - 1); break;
+    case "down":        moveToIndex(id, row.sectionRowIndex + 1); break;
     case "preview":     previewClip(clip); break;
     case "trail":       window.ballTrail.open(clip); break;
     case "export":      exportSingleClip(clip, false); break;
@@ -1819,7 +1898,7 @@ els.clipsBody.addEventListener("change", (e) => {
     if (clip) {
       // Adding/removing a slow-mo replay changes the segment plan — leave
       // preview (same policy as structural edits) instead of playing stale.
-      if (pvMode) pvExit();
+      pushClipUndo();
       clip.slowmo = cb.checked;
       saveState();
       refreshRenderSummary();
@@ -1842,82 +1921,113 @@ els.clipsBody.addEventListener("change", (e) => {
   clip[field] = v;
   delete clip.trail;
   if (clip.end <= clip.start) clip.end = clip.start + 0.5;
-  renderClipsTable();
+  // Preserve focus and the next click when the operator tabs between times.
+  const row = input.closest("tr");
+  for (const el of row.querySelectorAll(".t-input")) el.value = fmt(clip[el.dataset.field]);
+  row.querySelector(".dur span").textContent = (clip.end - clip.start).toFixed(1) + "s";
+  const trail = row.querySelector(".trail-btn");
+  trail.textContent = "Trail";
+  trail.classList.remove("tracked");
+  window.ballTrail?.refresh();
+  refreshRenderSummary();
   saveState();
 });
 
-// ---- Drag & drop reordering -----------------------------------------
-// Rows reorder by dragging the ⠿ grip in the # column. The row is only made
-// draggable while the grip is held, so the inline time inputs/checkboxes stay
-// fully clickable. Wired via delegation on the tbody so it survives the full
-// re-render that renderClipsTable() does after every change.
-let dragId = null;
-
-function clearDropMarkers() {
-  els.clipsBody.querySelectorAll(".drop-before, .drop-after")
-    .forEach(tr => tr.classList.remove("drop-before", "drop-after"));
+// Only the handle starts a drag. Keep inputs selectable and allow drops
+// anywhere across a row, including on top of the editable time fields.
+let drag = null;
+function clearDrag() {
+  if (!drag) return;
+  cancelAnimationFrame(drag.frame);
+  if (eventsPanel.hasPointerCapture(drag.pointer)) eventsPanel.releasePointerCapture(drag.pointer);
+  drag.row.classList.remove("dragging");
+  drag.marker?.classList.remove("drop-before", "drop-after");
+  $("moveHint").textContent = "";
+  drag = null;
 }
 
-// Where would a drop on `tr` land — before it (cursor in top half) or after?
-function dropBefore(tr, clientY) {
-  const r = tr.getBoundingClientRect();
-  return (clientY - r.top) < r.height / 2;
+function markDrop() {
+  const { x, y, from } = drag;
+  const rect = eventsPanel.getBoundingClientRect();
+  if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom) {
+    drag.speed = 0;
+    drag.marker?.classList.remove("drop-before", "drop-after");
+    drag.marker = null;
+    drag.target = null;
+    $("moveHint").textContent = "";
+    return;
+  }
+  const top = rect.top + eventsPanel.querySelector("thead").offsetHeight;
+  const hit = document.elementFromPoint(rect.left + rect.width / 2, Math.min(rect.bottom - 2, Math.max(top + 1, y)));
+  let row = hit?.closest("tr[data-id]");
+  if (!row && y >= els.clipsBody.getBoundingClientRect().bottom) row = els.clipsBody.lastElementChild;
+  if (!row || row.parentElement !== els.clipsBody) return;
+  const bounds = row.getBoundingClientRect();
+  const after = y > bounds.top + bounds.height / 2;
+  const gap = row.sectionRowIndex + Number(after);
+  const target = gap > from ? gap - 1 : gap;
+  if (drag.marker !== row || drag.target !== target) {
+    drag.marker?.classList.remove("drop-before", "drop-after");
+    drag.marker = row;
+    drag.target = target;
+    if (target !== from) row.classList.add(after ? "drop-after" : "drop-before");
+    $("moveHint").textContent = "#" + (from + 1) + " → #" + (target + 1);
+  }
+  // Keep scrolling while the pointer is stationary at an edge.
+  const zone = Math.min(64, (rect.bottom - top) / 3);
+  drag.speed = Math.max(-1, Math.min(1, y < top + zone ? (y - top - zone) / zone
+    : Math.max(0, (y - rect.bottom + zone) / zone)));
 }
 
-els.clipsBody.addEventListener("mousedown", (e) => {
-  if (e.button !== 0) return;
-  const tr = e.target.closest("tr[data-id]");
-  if (tr && e.target.closest(".drag-grip")) tr.draggable = true;
-});
-
-// A grip click that doesn't turn into a drag must clear the draggable flag,
-// otherwise the row would swallow text selection in its inputs afterwards.
-els.clipsBody.addEventListener("mouseup", (e) => {
-  if (dragId !== null) return;
-  const tr = e.target.closest("tr[data-id]");
-  if (tr) tr.draggable = false;
-});
-
-els.clipsBody.addEventListener("dragstart", (e) => {
-  const tr = e.target.closest("tr[data-id]");
-  if (!tr) return;
-  dragId = parseInt(tr.dataset.id, 10);
-  tr.classList.add("dragging");
-  e.dataTransfer.effectAllowed = "move";
-  try { e.dataTransfer.setData("text/plain", String(dragId)); } catch (_) { /* Firefox needs data set */ }
-});
-
-els.clipsBody.addEventListener("dragover", (e) => {
-  if (dragId === null) return;
-  e.preventDefault();
-  e.dataTransfer.dropEffect = "move";
-  const tr = e.target.closest("tr[data-id]");
-  clearDropMarkers();
-  if (tr && parseInt(tr.dataset.id, 10) !== dragId) {
-    tr.classList.add(dropBefore(tr, e.clientY) ? "drop-before" : "drop-after");
+function scrollDrag(now) {
+  if (!drag) return;
+  const elapsed = Math.min(40, now - drag.time);
+  drag.time = now;
+  if (drag.speed) {
+    eventsPanel.scrollTop += drag.speed * elapsed * .85;
+    markDrop();
   }
-});
+  drag.frame = requestAnimationFrame(scrollDrag);
+}
 
-els.clipsBody.addEventListener("drop", (e) => {
-  if (dragId === null) return;
+els.clipsBody.addEventListener("pointerdown", e => {
+  const grip = e.target.closest(".drag-grip");
+  if (!grip || e.button !== 0 || !e.isPrimary) return;
   e.preventDefault();
-  const tr = e.target.closest("tr[data-id]");
-  if (tr) {
-    const targetId = parseInt(tr.dataset.id, 10);
-    reorderClips(dragId, targetId, dropBefore(tr, e.clientY));
+  document.activeElement?.blur();
+  const row = grip.closest("tr");
+  selectEvent(row.sectionRowIndex);
+  // Capture on the stationary pane. The original row may scroll offscreen.
+  eventsPanel.setPointerCapture(e.pointerId);
+  drag = { row, from: row.sectionRowIndex, id: selectedClipId, pointer: e.pointerId,
+           startX: e.clientX, startY: e.clientY, speed: 0 };
+});
+eventsPanel.addEventListener("pointermove", e => {
+  if (drag?.pointer !== e.pointerId) return;
+  if (!drag.frame) {
+    if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 4) return;
+    drag.row.classList.add("dragging");
+    drag.time = performance.now();
+    drag.frame = requestAnimationFrame(scrollDrag);
   }
-  clearDropMarkers();
-  dragId = null;
+  drag.x = e.clientX;
+  drag.y = e.clientY;
+  markDrop();
 });
-
-els.clipsBody.addEventListener("dragend", () => {
-  dragId = null;
-  clearDropMarkers();
-  els.clipsBody.querySelectorAll("tr[data-id]").forEach(tr => {
-    tr.classList.remove("dragging");
-    tr.draggable = false;
-  });
+eventsPanel.addEventListener("pointerup", e => {
+  if (drag?.pointer !== e.pointerId) return;
+  if (!drag.frame) return clearDrag();
+  drag.x = e.clientX;
+  drag.y = e.clientY;
+  markDrop();
+  const { id, target } = drag;
+  clearDrag();
+  moveToIndex(id, target);
 });
+eventsPanel.addEventListener("lostpointercapture", e => {
+  if (drag?.pointer === e.pointerId) clearDrag();
+});
+window.addEventListener("blur", clearDrag);
 
 let previewWatchdog = null;
 let _singleClipWatcher = null;
@@ -2014,11 +2124,13 @@ function pvClearWatch() {
   if (pvWatchdog) { clearTimeout(pvWatchdog); pvWatchdog = null; }
 }
 
-function pvEnter(fromReplay = null) {
+function pvEnter(fromReplay = null, autoplay = true) {
   if (!clips.length) { flashTopMessage("Add highlight events to preview"); return; }
   if (!clips.every(c => c.video)) { flashTopMessage("Some events have no source video"); return; }
   clearSingleClipPreview();
+  if (!autoplay) els.player.pause();
   pvPlan = buildPvPlan();
+  els.pvScrubber.max = pvTotal;
   pvMode = true;
   els.previewBar.classList.remove("hidden");
   els.textPanel.classList.remove("hidden");   // text editor lives in the preview context
@@ -2026,18 +2138,19 @@ function pvEnter(fromReplay = null) {
   renderMusicPanel();
   els.previewOutputBtn.classList.add("active");
   els.previewOutputBtn.textContent = "■ Stop preview";
-  els.timeline.classList.add("pv-disabled");   // raw scrubber off; use the output timeline
+  els.timeline.classList.add("pv-disabled");
   updateExportSourceControl();                 // From / To locked, timeline shading hidden
   renderTextList();                            // (re)draw editor + overlays now visible
   const intro = parseFloat(els.introSeconds.value || "0");
   flashTopMessage(`Preview output — ${pvPlan.length} segment(s)${intro ? `, intro ${intro}s not shown` : ""}`);
   const start = fromReplay && pvPlan.findIndex(s => s.kind === "slow" && clips[s.clipIdx] === fromReplay);
-  pvStartSegment(start > 0 ? start : 0, true);
+  pvStartSegment(start > 0 ? start : 0, autoplay);
 }
 
 function pvExit() {
   if (!pvMode) return;
   pvMode = false;
+  pvSeekPending = null;
   pvSwitching = false;
   pvClearWatch();
   els.player.pause();
@@ -2045,14 +2158,19 @@ function pvExit() {
   els.previewBar.classList.add("hidden");
   els.textPanel.classList.add("hidden");
   els.musicPanel.classList.add("hidden");
+  if (dock.querySelector('#musicTab[aria-selected="true"], #textTab[aria-selected="true"]')) {
+    selectTab($("eventsTab"));
+    $("eventActions").hidden = false;
+  }
   // Stop any music audition and restore the player's own audio level.
   musicAuditioning = false;
   if (els.musicAudio) els.musicAudio.pause();
   els.player.volume = effectivePlayerVolume();
   updateAuditionBtn();
   els.previewOutputBtn.classList.remove("active");
-  els.previewOutputBtn.textContent = "▶ Preview output";
+  els.previewOutputBtn.textContent = "Preview output";
   els.timeline.classList.remove("pv-disabled");
+  updatePlayerTime();
   updateExportSourceControl();   // From / To editable again, shading back
   renderTextOverlays();   // pvMode now false -> clears the overlay layer
 }
@@ -2060,6 +2178,7 @@ function pvExit() {
 function pvStartSegment(i, autoplay, startAt) {
   if (i < 0 || i >= pvPlan.length) { pvFinish(); return; }
   pvPos = i;
+  selectEvent(pvPlan[i].clipIdx, true);
   pvClearWatch();
   const seg = pvPlan[i];
   const at = (typeof startAt === "number") ? startAt : seg.start;
@@ -2168,6 +2287,7 @@ function pvScrubTo(T) {
   if (els.player.seeking) { pvSeekPending = T; return; }
   pvSeekToOutput(T);
 }
+els.pvScrubber.addEventListener("input", () => pvScrubTo(els.pvScrubber.valueAsNumber));
 els.player.addEventListener("seeked", () => {
   if (pvSeekPending == null) return;
   const t = pvSeekPending;
@@ -2183,6 +2303,7 @@ function pvUpdateBar() {
   const ct = els.player.currentTime || 0;
   const within = Math.max(0, Math.min(seg.srcDur, ct - seg.start)) * (seg.outDur / (seg.srcDur || 1));
   els.pvTime.textContent = `${fmt(seg.outStart + within)} / ${fmt(pvTotal)}`;
+  if (pvSeekPending == null) els.pvScrubber.value = seg.outStart + within;
   els.pvPrev.disabled = pvPos === 0;
   els.pvNext.disabled = pvPos + 1 >= pvPlan.length;
   syncTextOverlayTiming();
@@ -2411,6 +2532,7 @@ function renderTextList() {
   if (!n) {
     els.textList.innerHTML = `<div class="text-empty">No text yet. Click <b>＋ Add text</b> to overlay a label on the final video.</div>`;
     renderTextOverlays();
+    renderTextTimeline();
     refreshRenderSummary();
     return;
   }
@@ -3082,13 +3204,13 @@ els.textOverlayLayer.addEventListener("focusout", () => {
   if (txEditId != null) commitInlineEdit();
 });
 
-// Keep overlay font sizes correct when the player box resizes.
-window.addEventListener("resize", () => {
+// The dock can resize the video without changing the browser window.
+new ResizeObserver(() => {
   applyPlayerCrop();          // px-based transform tracks the wrapper size
   layoutOverlayLayer();
   if (cropEditing) positionCropRegion();
   if (texts.length) renderTextOverlays();
-});
+}).observe(els.playerWrap);
 
 // ---- Render summary -------------------------------------------------
 function refreshRenderSummary() {
@@ -3105,25 +3227,23 @@ function refreshRenderSummary() {
   const allHaveSource = clips.length > 0 && clips.every(c => c.video);
   const ok = allHaveSource;
   els.renderBtn.disabled = renderBusy || !ok;
-  if (els.previewOutputBtn) els.previewOutputBtn.disabled = !ok;
+  els.previewOutputBtn.disabled = !ok;
+  $("textTab").disabled = $("musicTab").disabled = !ok;
 
   if (!clips.length) {
-    els.renderSummary.innerHTML = currentVideo
-      ? `Use Export source for this video, or add events to render highlights.`
-      : `Pick a source video to begin.`;
+    els.renderSummary.textContent = "Add events to export a highlight video.";
+    els.renderSummary.title = "";
     return;
   }
-  const srcLabel = sources.length > 1 ? ` • <b>${sources.length}</b> source videos` : "";
   const txtCount = texts.filter(t => (t.text || "").trim()).length;
-  const txtLabel = txtCount ? ` • <b>${txtCount}</b> text` : "";
-  const mTrack = selectedTrack();
-  const musicLabel = (music.track && mTrack) ? ` • 🎵 <b>${mTrack.name}</b>` : "";
-  els.renderSummary.innerHTML = `
-    <b>${clips.length}</b> events (<b>${slowCount}</b> with slow-mo ${slow}%, ${factor.toFixed(2)}×)${srcLabel}${txtLabel}${musicLabel} •
-    intro <b>${intro}s</b> →
-    real <b>${fmtClock(totalReal)}</b> + slow-mo <b>${fmtClock(totalSlow)}</b> =
-    output ≈ <b>${fmtClock(totalOut)}</b> @ <b>${resShortLabel(outHeight)}</b>
-  `;
+  const musicLabel = selectedTrack()?.name;
+  els.renderSummary.title = [
+    `${sources.length} source(s) · Intro ${intro}s · Real ${fmtClock(totalReal)}`,
+    `${slowCount} replay(s) at ${slow}% · ${fmtClock(totalSlow)}`,
+    txtCount && `${txtCount} text overlay(s)`, musicLabel, resShortLabel(outHeight)
+  ].filter(Boolean).join("\n");
+  els.renderSummary.innerHTML = `<span>${clips.length} event${clips.length === 1 ? "" : "s"} · ${slowCount} replay${slowCount === 1 ? "" : "s"}</span>
+    <strong>≈ ${fmtClock(totalOut)}</strong>`;
 }
 
 // Map the editor overlays to the backend payload (drop blank-text ones).
@@ -3175,6 +3295,7 @@ function applyProjectPayload(p) {
     els.slowSlider.value = p.slow_percent;
     updateSlowLabel();
   }
+  selectedClipId = null;
   clips = (p.clips || []).map(c => ({
     id: nextClipId++,
     start: c.start,
@@ -3230,7 +3351,7 @@ async function loadProjectList() {
     const res = await fetch("/api/projects");
     const data = await res.json();
     const cur = els.projectSelect.value;
-    els.projectSelect.innerHTML = '<option value="">— Load saved project —</option>';
+    els.projectSelect.innerHTML = '<option value="">Saved projects</option>';
     for (const p of data.projects) {
       const o = document.createElement("option");
       o.value = p.name;
@@ -3323,6 +3444,9 @@ function newProject() {
 
   // Disconnect the source video (also re-renders overlays / resolution list).
   selectVideo("");
+  selectTab($("adjustTab"));
+  setupPanel.scrollTop = 0;
+  showDock($("eventsTab"));
 
   // Repaint everything that depends on the cleared state.
   renderMusicPanel();
@@ -3354,6 +3478,9 @@ async function loadProject(name = els.projectSelect.value, { highlightOnly = fal
       return;
     }
     applyProjectPayload(highlightOnly ? { ...p, name: target, clips: selected } : p);
+    showDock($("eventsTab"));
+    $("eventsPanel").scrollTop = 0;
+    setupPanel.scrollTop = 0;
     // A filtered edit is a separate draft. Never leave the full project selected for saving/deleting.
     els.projectSelect.value = highlightOnly || snapshot ? "" : name;
     updateProjectButtons();
@@ -3428,7 +3555,7 @@ async function exportSingleClip(clip, includeSlowmo) {
   const modeLabel = includeSlowmo ? "Real + Slow-mo" : "Real-speed";
   els.progressStage.textContent = `Exporting clip ${idx} (${modeLabel})…`;
   els.progressMsg.textContent = "";
-  els.progressBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  els.progressBox.scrollIntoView({ block: "nearest" });
 
   try {
     const body = {
@@ -3487,7 +3614,7 @@ async function exportFullSource() {
     : "full source";
   els.progressStage.textContent = `Exporting ${what}${look ? ` (${look})` : ""}…`;
   els.progressMsg.textContent = baseName(video);
-  els.progressBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  els.progressBox.scrollIntoView({ block: "nearest" });
 
   try {
     const body = {
@@ -3689,7 +3816,8 @@ els.browsePath.addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); loadBrowse(els.browsePath.value.trim()); }
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
+  if (e.key !== "Escape" || document.querySelector("dialog[open], :popover-open")) return;
+  if (drag) { clearDrag(); return; }
   if (fsFallback) toggleFullscreen();   // mirrors the browser: Esc leaves fullscreen first
   else if (cropEditing) exitCropMode(false);
   else if (!els.browseModal.classList.contains("hidden")) closeBrowse();
@@ -3767,12 +3895,6 @@ els.brightAutoAll.addEventListener("change", (e) => {
   updateBrightnessControl();
   saveState();
 });
-els.brightAutoAllText.addEventListener("click", (e) => {
-  e.preventDefault();
-  els.brightAutoAll.checked = !els.brightAutoAll.checked;
-  els.brightAutoAll.dispatchEvent(new Event("change"));
-});
-
 // ---- Player volume (preview only) --------------------------------------
 function effectivePlayerVolume() {
   return Math.max(0, Math.min(1, playerVolume * (pvMode ? Math.min(1, music.originalVolume) : 1)));
@@ -3789,7 +3911,7 @@ function speedMuteActive() {
 function updateVolumeControl() {
   const sm = speedMuteActive();
   els.volSlider.value = Math.round(playerVolume * 100);
-  els.volBtn.textContent = (sm || playerVolume === 0) ? "🔇" : playerVolume < 0.5 ? "🔉" : "🔊";
+  els.volBtn.querySelector("use").setAttribute("href", sm || playerVolume === 0 ? "#i-mute" : "#i-sound");
   els.volBtn.title = sm
     ? `Muted while the speed is ${els.player.playbackRate}× — audio sounds bad at other speeds; sound returns at 1×`
     : playerVolume === 0 ? "Unmute" : "Mute";
@@ -3878,7 +4000,7 @@ function syncFullscreen() {
   els.playerWrap.classList.toggle("fs-fallback", on && fsFallback);
   if (on) fsMoveIn();
   else { fsMoveOut(); els.playerWrap.classList.remove("idle"); clearTimeout(fsIdleTimer); }
-  els.fsBtn.textContent = on ? "⛶ Exit" : "⛶";
+  els.fsBtn.setAttribute("aria-label", on ? "Exit fullscreen player" : "Fullscreen player");
   els.fsBtn.title = on ? "Exit fullscreen (F / Esc)" : "Fullscreen (F)";
   els.fsBtn.classList.toggle("active", on);
   fsRelayout();
@@ -3903,14 +4025,6 @@ els.player.addEventListener("dblclick", toggleFullscreen);
 els.playerWrap.addEventListener("mousemove", fsPoke);
 els.player.addEventListener("play", fsPoke);
 els.player.addEventListener("pause", fsPoke);
-
-// The checkbox sits inside the Brightness <label>, whose implicit control is
-// the slider -- so clicking its caption must toggle the box by hand.
-els.brightAllText.addEventListener("click", (e) => {
-  e.preventDefault();
-  els.brightAll.checked = !els.brightAll.checked;
-  els.brightAll.dispatchEvent(new Event("change"));
-});
 
 // ---- Crop editor ------------------------------------------------------
 // A draggable/resizable rectangle over the paused FULL frame. The draft
@@ -4131,7 +4245,7 @@ els.newRenderBtn.addEventListener("click", () => {
 // ---- Keyboard shortcuts --------------------------------------------
 document.addEventListener("keydown", (e) => {
   // Don't hijack while typing in inputs (incl. an inline-edited overlay label)
-  if ($("rallyDialog").open) return;
+  if (document.querySelector("dialog[open]") || !els.browseModal.classList.contains("hidden")) return;
   const tag = (e.target.tagName || "").toLowerCase();
   if (tag === "input" || tag === "textarea" || tag === "select") return;
   if (e.target.isContentEditable) return;
@@ -4139,6 +4253,17 @@ document.addEventListener("keydown", (e) => {
   if (cropEditing) return;  // the crop editor owns the keyboard (Esc handled above)
 
   if (!els.player.src) return;
+  if (!e.defaultPrevented && !pvMode && !e.altKey && !e.ctrlKey && !e.metaKey &&
+      (e.key === "ArrowUp" || e.key === "ArrowDown") && eventsPanel.clientHeight && clips.length) {
+    e.preventDefault();
+    reviewEvent(selectedIndex() + (e.key === "ArrowUp" ? -1 : 1));
+    return;
+  }
+  if (pvMode && ["ArrowLeft", "ArrowRight"].includes(e.key)) {
+    e.preventDefault();
+    pvSeekOutput((e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 10 : 5));
+    return;
+  }
 
   // [ / ] = Export source From / To at the playhead. The physical bracket keys
   // count too, for layouts where they type another character.
@@ -4147,6 +4272,7 @@ document.addEventListener("keydown", (e) => {
     : e.code === "BracketLeft" ? "[" : e.code === "BracketRight" ? "]" : null;
   if (trimKey && !e.metaKey && !(e.ctrlKey && !e.altKey)) {   // AltGr (= Ctrl+Alt) is fine
     e.preventDefault();
+    if (!pvMode && !isFullscreen()) selectTab($("trimTab"));
     setTrimFromPlayhead(trimKey === "[" ? "start" : "end");
     return;
   }
@@ -4193,6 +4319,138 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+// ---- Editing workspace ----------------------------------------------
+const dock = $("dock");
+const dockGrip = $("dockGrip");
+const workspace = $("workspace");
+const setupPanel = document.querySelector(".setup");
+
+function selectTab(tab) {
+  for (const item of tab.parentElement.querySelectorAll('[role="tab"]')) {
+    const active = item === tab;
+    item.setAttribute("aria-selected", active);
+    item.tabIndex = active ? 0 : -1;
+    // Ball tracking and preview also control the availability of their panels.
+    const panel = $(item.getAttribute("aria-controls"));
+    panel.classList.toggle("inactive", !active);
+    if (setupPanel.contains(item)) panel.hidden = !active;
+  }
+}
+
+function collapseDock(collapsed) {
+  const button = $("toggleDock");
+  dock.classList.toggle("collapsed", collapsed);
+  button.setAttribute("aria-expanded", !collapsed);
+  button.title = collapsed ? "Expand panel" : "Collapse panel";
+  button.setAttribute("aria-label", button.title);
+  dockGrip.tabIndex = collapsed ? -1 : 0;
+}
+
+function showDock(tab) {
+  if (tab === $("textTab") || tab === $("musicTab")) {
+    if (!pvMode) pvEnter(null, false);
+    if (!pvMode) return;
+  }
+  collapseDock(false);
+  selectTab(tab);
+  $("eventActions").hidden = tab !== $("eventsTab");
+  if (tab === $("textTab")) renderTextList();
+}
+
+for (const list of document.querySelectorAll('[role="tablist"]')) {
+  for (const tab of list.children) {
+    tab.addEventListener("click", e => {
+      if (dock.contains(tab)) showDock(tab);
+      else selectTab(tab);
+      // Mouse users can keep seeking with the arrow keys after switching tools.
+      if (e.detail) tab.blur();
+    });
+  }
+  list.addEventListener("keydown", e => {
+    if (e.key === " ") { e.stopPropagation(); return; }
+    if (!["ArrowLeft","ArrowRight","Home","End"].includes(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const tabs = [...list.children].filter(t => !t.disabled && !t.hidden);
+    const step = e.key === "ArrowRight" ? 1 : -1;
+    const index = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1
+      : (tabs.indexOf(e.target) + step + tabs.length) % tabs.length;
+    tabs[index].focus();
+    tabs[index].click();
+  });
+}
+$("toggleDock").onclick = () => collapseDock(!dock.classList.contains("collapsed"));
+const trailPanel = $("trailPanel");
+function showTrailPanel() {
+  $("trailTab").hidden = false;
+  showDock($("trailTab"));
+}
+new MutationObserver(() => {
+  $("trailTab").hidden = trailPanel.hidden;
+  if (trailPanel.hidden && $("trailTab").getAttribute("aria-selected") === "true") showDock($("eventsTab"));
+}).observe(trailPanel, { attributes: true, attributeFilter: ["hidden"] });
+
+const sideBySide = matchMedia("(min-width: 1120px) and (min-height: 600px)");
+function updateDivider() {
+  dockGrip.setAttribute("aria-orientation", sideBySide.matches ? "vertical" : "horizontal");
+  dockGrip.title = "Drag to resize · Double-click to reset";
+}
+sideBySide.addEventListener("change", updateDivider);
+updateDivider();
+function sizeDock(px) {
+  if (sideBySide.matches) {
+    const width = Math.min(workspace.clientWidth - 515, Math.max(590, px));
+    workspace.style.setProperty("--dock-width", (100 * width / workspace.clientWidth) + "%");
+  } else {
+    const max = Math.floor(workspace.clientHeight * .62);
+    workspace.style.setProperty("--dock-height", Math.min(max, Math.max(130, px)) + "px");
+  }
+}
+function dividerDistance(e) {
+  const rect = dock.getBoundingClientRect();
+  return sideBySide.matches ? rect.right - e.clientX : rect.bottom - e.clientY;
+}
+const dockSize = () => sideBySide.matches ? dock.offsetWidth : dock.offsetHeight;
+let grabOffset = 0;
+dockGrip.onpointerdown = e => {
+  if (e.button !== 0) return;
+  grabOffset = dockSize() - dividerDistance(e);
+  dockGrip.setPointerCapture(e.pointerId);
+};
+dockGrip.onpointermove = e => {
+  if (dockGrip.hasPointerCapture(e.pointerId)) sizeDock(dividerDistance(e) + grabOffset);
+};
+dockGrip.ondblclick = () => workspace.style.removeProperty(sideBySide.matches ? "--dock-width" : "--dock-height");
+dockGrip.onkeydown = e => {
+  const [more, less] = sideBySide.matches ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+  if (e.key === more || e.key === less) {
+    e.stopPropagation();
+    e.preventDefault();
+    sizeDock(dockSize() + (e.key === more ? 24 : -24));
+  } else if (e.key === "Home") dockGrip.ondblclick();
+};
+new ResizeObserver(() => {
+  const available = sideBySide.matches ? workspace.clientWidth : workspace.clientHeight;
+  dockGrip.setAttribute("aria-valuenow", Math.round(100 * dockSize() / available));
+}).observe(dock);
+
+$("chooseVideo").onclick = openBrowse;
+const workspaceFs = $("workspaceFullscreen");
+workspaceFs.onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    flashTopMessage("Use F11 for browser fullscreen.");
+  }
+};
+document.addEventListener("fullscreenchange", () => {
+  const active = document.fullscreenElement === document.documentElement;
+  workspaceFs.setAttribute("aria-pressed", active);
+  workspaceFs.title = active ? "Exit fullscreen workspace" : "Fullscreen workspace";
+  workspaceFs.setAttribute("aria-label", workspaceFs.title);
+});
+
 // ---- Init -----------------------------------------------------------
 (async function init() {
   loadState();
@@ -4228,7 +4486,7 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === "z" || e.key === "Z")) {
     const tag = (e.target.tagName || "").toLowerCase();
-    if (tag === "input" || tag === "textarea") return;
+    if ((tag === "input" && e.target.type !== "checkbox") || tag === "textarea") return;
     e.preventDefault();
     undoClips();
   }

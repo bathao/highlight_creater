@@ -25,175 +25,91 @@
     </feComponentTransfer>
     <feColorMatrix id="fxSat" type="saturate" values="1" />
   </filter>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm0 4h18"/></symbol>
+  <symbol id="i-keys" viewBox="0 0 24 24"><path d="M2 5h20v14H2zM6 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M8 15h8"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></symbol>
+  <symbol id="i-crop" viewBox="0 0 24 24"><path d="M6 3v13a2 2 0 0 0 2 2h13M3 6h13a2 2 0 0 1 2 2v13"/></symbol>
+  <symbol id="i-events" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 9h16M4 14h16M9 4v16"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 8V5h16v3M12 5v15m-4 0h8"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 17V6l11-2v11M9 10l11-2M9 17a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0m11-2a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 14v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M10 4q0 8-8 8 8 0 8 8 0-8 8-8-8 0-8-8zm8-2v6m-3-3h6m-2 11v4m-2-2h4"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><path d="M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+  <symbol id="i-speed" viewBox="0 0 24 24"><path d="M3 18a10 10 0 1 1 18 0H3zm9-4 5-6M6 13h1m5-7v1m5 6h1"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6v2"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M4 3h12l5 5v13H3V3zM8 3v6h8V3M8 21v-8h8v8"/></symbol>
+  <symbol id="i-bin" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM17 10l5 5m-5 0 5-5"/></symbol>
 </svg>
 
 <header class="topbar">
   <div class="brand">
-    <span class="dot"></span>
-    <h1>HIGHLIGHT CREATOR</h1>
-    <span class="badge">NVENC · RTX</span>
+    <svg width="33" height="32" viewBox="0 0 34 32" aria-hidden="true">
+      <path fill="#6294ff" d="M0 27 8 5h6L6 27z"/>
+      <path fill="#87aeff" d="M10 27 18 5l16 11z"/>
+      <path fill="#376bf4" d="m10 27 10-11h14z"/>
+    </svg>
+    <h1>Highlight Creator</h1>
   </div>
-  <div class="hotkey-hint">
-    <kbd>Space</kbd> play/pause
-    <kbd>←</kbd>/<kbd>→</kbd> ±5s
-    <kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>→</kbd> ±10s
-    <kbd>I</kbd> mark in
-    <kbd>O</kbd> mark out
-    <kbd>,</kbd>/<kbd>.</kbd> frame
-    <kbd>[</kbd>/<kbd>]</kbd> export from/to
+  <div class="project-bar">
+    <input id="projectName" type="text" aria-label="Project name" placeholder="Untitled project" autocomplete="off" />
+    <button id="saveProjectBtn" type="button" class="btn small" title="Save (Ctrl+S)"><svg class="icon" aria-hidden="true"><use href="#i-save"/></svg> Save</button>
+    <button id="newProjectBtn" type="button" class="btn small ghost" title="Start a new project">＋ New</button>
+  </div>
+  <div class="project-bar library">
+    <select id="projectSelect" aria-label="Saved projects"><option value="">Saved projects</option></select>
+    <button id="loadProjectBtn" type="button" class="btn small" disabled>Load</button>
+    <button id="deleteProjectBtn" type="button" class="btn small danger ghost" title="Delete saved project" aria-label="Delete saved project" disabled><svg class="icon" aria-hidden="true"><use href="#i-bin"/></svg></button>
+  </div>
+  <div class="workspace-actions">
+    <button class="btn small ghost" popovertarget="shortcuts" title="Keyboard shortcuts" aria-label="Keyboard shortcuts"><svg class="icon" aria-hidden="true"><use href="#i-keys"/></svg><span>Shortcuts</span></button>
+    <button id="workspaceFullscreen" type="button" class="btn small ghost" aria-pressed="false" title="Fullscreen workspace" aria-label="Fullscreen workspace"><svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg></button>
+  </div>
+  <div id="shortcuts" popover>
+    <h3>Keyboard shortcuts</h3>
+    <div>Play / pause <kbd>Space</kbd></div>
+    <div>Skip 5 seconds <kbd>← / →</kbd></div>
+    <div>Skip 10 seconds <kbd>Shift + ← / →</kbd></div>
+    <div>Previous / next frame <kbd>, / .</kbd></div>
+    <div>Mark start / end <kbd>I / O</kbd></div>
+    <div>Preview previous / next event <kbd>↑ / ↓</kbd></div>
+    <div>Trim source <kbd>[ / ]</kbd></div>
+    <div>Fullscreen player <kbd>F</kbd></div>
+    <div>Undo event edit <kbd>Ctrl + Z</kbd></div>
+    <div>Save project <kbd>Ctrl + S</kbd></div>
   </div>
 </header>
 
-<main class="layout">
-
-  <!-- A. SETUP --------------------------------------------------------- -->
-  <section class="card setup">
-    <h2>1 · Project &amp; Setup</h2>
-
-    <!-- Project save/load -->
-    <div class="project-bar">
-      <input id="projectName" type="text" placeholder="Project name" autocomplete="off" />
-      <button id="saveProjectBtn" type="button" class="btn small primary" title="Save (Ctrl+S)">Save</button>
-      <button id="newProjectBtn" type="button" class="btn small" title="Start a fresh project — clears events, text, music & the source video">✦ New</button>
-    </div>
-    <div class="project-bar">
-      <select id="projectSelect" title="Load a saved project">
-        <option value="">— Load saved project —</option>
-      </select>
-      <button id="loadProjectBtn" type="button" class="btn small" disabled>Load</button>
-      <button id="deleteProjectBtn" type="button" class="btn small danger ghost" title="Delete project" disabled>✕</button>
-    </div>
-
-    <hr class="sep" />
-
-    <div class="grid">
-      <label>Tournament
-        <input id="tournament" type="text" placeholder="e.g. VL TOUR 2026" />
-      </label>
-      <label>Player 1
-        <input id="player1" type="text" placeholder="Player 1" />
-      </label>
-      <label>Player 2
-        <input id="player2" type="text" placeholder="Player 2" />
-      </label>
-      <label>Intro (seconds)
-        <input id="introSeconds" type="number" min="0" max="15" step="0.5" value="4" />
-      </label>
-      <div class="field">Source video (now viewing)
-        <button id="pickVideoBtn" type="button" class="btn pick-video" title="Pick a video from any drive/folder">
-          <span class="pick-icon">📂</span>
-          <span id="pickVideoLabel" class="pick-label">Choose source video…</span>
-        </button>
-        <small class="hint">Pick from any drive/folder — processed in place, no copy into workspace. Switch videos to add events from multiple sources.</small>
-        <div class="source-trail-row">
-          <button id="trackSourceBtn" type="button" class="btn small" disabled
-                  title="Track the ball throughout the source, independent of highlights and From / To">Track ball · Full source</button>
-          <span id="sourceTrailInfo"></span>
-        </div>
-        <button id="rallyOpen" type="button" class="btn" disabled>Auto Rally · Full match</button>
-        <div id="rallyJob" hidden>
-          <div id="rallyProgressRow">
-            <progress id="rallyProgress" max="100" aria-label="Auto Rally progress"></progress>
-            <span id="rallyPercent"></span>
-          </div>
-          <small id="rallyStatus" role="status"></small>
-          <div id="rallyTiming">
-            <span>Elapsed <strong id="rallyElapsed"></strong></span>
-            <span id="rallyRemaining" title="Estimated time remaining based on processing speed"></span>
-          </div>
-          <button class="btn small ghost" id="rallyCancel">Cancel</button>
-          <button id="rallyOpenFolder" type="button" class="btn primary" hidden>📁 Open output folder</button>
-        </div>
-        <div id="rallyProjects" hidden>
-          <button id="rallyLoad" type="button" class="btn small">
-            Open Project · Full Rallies <span id="rallyFullCount"></span>
-          </button>
-          <button id="rallyLoadHighlight" type="button" class="btn small">
-            Open Project · Highlight <span id="rallyHighlightCount"></span>
-          </button>
-        </div>
-      </div>
-      <label>☀ Brightness: <span id="brightLabel">0%</span>
-        <div class="bright-row">
-          <input id="brightSlider" type="range" min="-50" max="50" step="5" value="0" disabled
-                 title="Brighten or darken the current source video — the rest of the look is automatic" />
-          <button id="brightReset" type="button" class="btn small ghost hidden" title="Reset brightness">↺</button>
-          <button id="brightAutoBtn" type="button" class="btn small" disabled
-                  title="Measure the frame shown and pick the brightness level that puts its mid-tones at a well-exposed level — you can still nudge the slider afterwards">✨ Auto</button>
-        </div>
-        <div class="bright-modes">
-          <span class="bright-all" title="Use one brightness for every source video — the ones already added and any you pick from now on">
-            <input id="brightAll" type="checkbox" />
-            <span id="brightAllText">Apply to all sources</span>
-          </span>
-          <span class="bright-all" title="Every source video — including ones you pick later — is measured and gets its own automatic level; sources you adjust by hand keep your level">
-            <input id="brightAutoAll" type="checkbox" />
-            <span id="brightAutoAllText">Auto for all sources</span>
-          </span>
-        </div>
-        <div class="bright-auto">
-          <small id="brightAuto" class="hint">Auto: gamma, contrast, colour and gain follow the slider</small>
-          <button id="brightAnalyze" type="button" class="btn small ghost" disabled
-                  title="Re-measure highlight headroom and colour from the frame shown in the player (pause on a typical frame first)">◎ Analyse frame</button>
-        </div>
-        <small id="brightHint" class="hint">Per source video — pick the level by eye; gamma, contrast, colour and gain are set automatically from the footage. Live in the player, burned into the export.</small>
-      </label>
-      <div class="field">✂ Crop: <span id="cropLabel">full frame</span>
-        <div class="crop-row">
-          <button id="cropBtn" type="button" class="btn small" disabled
-                  title="Crop the current source to a region of interest">✂ Edit crop</button>
-        </div>
-        <small class="hint">Per source video — zoom to a region; applies to every event from this source and to exports. Small crops of low-res sources will look soft.</small>
-      </div>
-      <div class="field">⤓ Export source: <span id="exportSourceInfo">—</span>
-        <!-- Part selector: keep only From -> To of the source (per source video). -->
-        <div class="trim-grid">
-          <span class="trim-cap">From</span>
-          <input id="trimStart" class="trim-input" type="text" autocomplete="off" spellcheck="false"
-                 placeholder="00:00.00" disabled
-                 title="Keep the video from this time (m:ss or seconds). Empty = from the start." />
-          <button id="trimStartBtn" type="button" class="btn small ghost" disabled
-                  title="Set From to the player position (key [)">⇤ Playhead</button>
-          <span class="trim-cap">To</span>
-          <input id="trimEnd" class="trim-input" type="text" autocomplete="off" spellcheck="false"
-                 placeholder="end" disabled
-                 title="Keep the video up to this time (m:ss or seconds). Empty = to the end." />
-          <button id="trimEndBtn" type="button" class="btn small ghost" disabled
-                  title="Set To to the player position (key ])">⇥ Playhead</button>
-        </div>
-        <small id="trimMsg" class="hint trim-msg hidden"></small>
-        <div class="crop-row">
-          <button id="exportSourceBtn" type="button" class="btn small primary" disabled
-                  title="Export the whole video now viewing as one file, with its brightness and crop burned in — no intro, slow-mo or events">⤓ Export full source</button>
-          <button id="trimResetBtn" type="button" class="btn small ghost trim-reset hidden"
-                  title="Clear From / To — export the whole video again">↺ Whole video</button>
-        </div>
-        <small class="hint">The video now viewing — all of it, or only From → To — with the brightness and crop above burned in, at the output resolution below. Type m:ss or take the player position (keys <kbd>[</kbd> <kbd>]</kbd>). Progress shows in 4 · Export Video; files are named <code>&lt;source&gt;_full_…</code> or <code>&lt;source&gt;_part_&lt;from&gt;-&lt;to&gt;_…</code>.</small>
-      </div>
-      <label>Slow-motion: <span id="slowLabel">50%</span>
-        <input id="slowSlider" type="range" min="10" max="100" step="5" value="50" />
-        <small class="hint" id="slowHint">Plays at 50% of real speed (2× slower)</small>
-      </label>
-      <label class="res-row">Output resolution
-        <select id="resolutionSelect" title="Choose output resolution — max = source video resolution">
-          <option value="0">Auto</option>
-        </select>
-        <small class="hint" id="resHint">Applies to all exports (full render, per-event Export / Export + Replay, Export source — full or part). Capped at the source resolution, never upscaled.</small>
-      </label>
-    </div>
-  </section>
-
-  <!-- B. PLAYER -------------------------------------------------------- -->
-  <section class="card player-card">
-    <h2>2 · Player &amp; Mark</h2>
-
+<main class="layout" id="workspace">
+  <section class="player-card" aria-label="Video player">
     <div class="player-wrap" id="playerWrap">
       <video id="player" preload="metadata" playsinline></video>
       <canvas id="ballCanvas" aria-hidden="true"></canvas>
       <!-- Live, draggable text-overlay layer (WYSIWYG positioning). Each label
            maps to a fraction of this 16:9 box = the final canvas. -->
       <div class="text-overlay-layer" id="textOverlayLayer"></div>
-      <div class="overlay" id="overlayMsg">Pick a source video in Setup to begin</div>
+      <div class="overlay" id="overlayMsg">
+        <svg class="empty-art" viewBox="0 0 184 112" aria-hidden="true">
+          <defs>
+            <linearGradient id="bat" x2="0.9" y2="1"><stop stop-color="#98caff"/><stop offset=".5" stop-color="#568dff"/><stop offset="1" stop-color="#264bb2"/></linearGradient>
+          </defs>
+          <g transform="rotate(38 94 57)">
+            <path fill="#34456b" d="M85 70h18l-2 12 2 26q-9 5-18 0l2-26z"/>
+            <path fill="#8da9d9" d="M88 75h12l-2 10 1 21h-6l1-25z"/>
+            <path fill="#26417a" stroke="#83adf6" stroke-width="2" d="M57 45a37 39 0 1 1 74 0q0 20-22 30H79Q57 65 57 45"/>
+            <path fill="url(#bat)" d="M57 41a37 39 0 0 1 74 0q0 20-22 30H79Q57 61 57 41"/>
+            <path fill="none" stroke="#d4ebff" stroke-opacity=".5" stroke-width="2" d="M63 38Q66 16 86 11"/>
+          </g>
+          <path fill="none" stroke="#5388ff" stroke-width="1.6" stroke-linecap="round" d="M26 71Q46 50 114 44M44 76Q61 59 112 50"/>
+          <circle cx="122" cy="47" r="10" fill="#17294a" opacity=".4"/>
+          <circle cx="122" cy="44" r="10" fill="#f4f8ff"/>
+        </svg>
+        <button id="chooseVideo" class="btn primary"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg> Choose source video</button>
+        <small>Or load a saved project to continue</small>
+      </div>
+      <span id="captureStatus" role="status"></span>
       <!-- Crop editor: draggable/resizable region over the paused full frame.
            Hidden unless the user is editing the current source's crop. -->
       <div class="crop-editor hidden" id="cropEditor">
@@ -250,8 +166,8 @@
       <div class="ctrl-right">
         <span class="ctrl-time" id="playerTime">00:00.00 / 00:00.00</span>
         <span class="ctrl-volume" title="Preview volume (export audio is not affected)">
-          <button class="ctrl-btn vol-btn" id="volBtn" type="button" title="Mute">🔊</button>
-          <input id="volSlider" type="range" min="0" max="100" step="5" value="100" />
+          <button class="ctrl-btn vol-btn" id="volBtn" type="button" title="Mute"><svg class="icon" aria-hidden="true"><use href="#i-sound"/></svg></button>
+          <input id="volSlider" aria-label="Preview volume" type="range" min="0" max="100" step="5" value="100" />
         </span>
         <label class="ctrl-speed">
           <span class="muted">speed</span>
@@ -267,17 +183,249 @@
         </label>
         <button class="ctrl-btn preview-toggle" id="previewOutputBtn"
                 title="Preview the assembled highlight output — plays every event in order (slow-mo replays included), skipping the dead-time between them" disabled>
-          ▶ Preview output
+          Preview output
         </button>
-        <button class="ctrl-btn highlight" id="highlightBtn" title="Mark a highlight event (I/O)">
+        <button class="ctrl-btn highlight" id="highlightBtn" title="Mark start (I) or end (O)">
           <span class="hl-dot"></span>
-          <span id="highlightText">Highlight start/end</span>
+          <span id="highlightText">Mark highlight</span>
         </button>
-        <button class="ctrl-btn fs-btn" id="fsBtn" type="button" title="Fullscreen (F)">⛶</button>
+        <button class="ctrl-btn fs-btn" id="fsBtn" type="button" title="Fullscreen (F)" aria-label="Fullscreen player"><svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg></button>
       </div>
     </div>
 
-    <section id="trailPanel" hidden aria-label="Ball trail">
+    <!-- Preview-output transport: visible only while "Preview output" is on.
+         Plays the clips in render order (slow-mo replay phases included),
+         switching the player to each event's source and skipping the
+         dead-time between events. Navigation is by output segment; the
+         readout shows output-position / total-output (intro card excluded,
+         since it's a rendered card with no live preview). -->
+    <div class="preview-bar hidden" id="previewBar">
+      <span class="pv-badge"><span class="pv-dot"></span> Preview output</span>
+      <span class="pv-transport">
+        <button class="pv-btn" id="pvPrev" title="Previous segment">⏮</button>
+        <button class="pv-btn" data-pv-seek="-5" title="Back 5s (output timeline)">−5s</button>
+        <button class="pv-btn pv-play" id="pvPlay" title="Play / Pause">❚❚</button>
+        <button class="pv-btn" data-pv-seek="5" title="Forward 5s (output timeline)">+5s</button>
+        <button class="pv-btn" id="pvNext" title="Next segment">⏭</button>
+      </span>
+      <span class="pv-phase" id="pvPhase">Event 1/1 · Real</span>
+      <input type="range" id="pvScrubber" min="0" value="0" step="0.01" aria-label="Seek in output preview">
+      <span class="pv-time" id="pvTime" title="output position / total output">0:00.00 / 0:00.00</span>
+      <button class="pv-exit" id="pvExit" title="Exit preview (Esc)">✕</button>
+    </div>
+
+  </section>
+  <aside class="sidebar" aria-label="Video settings and export">
+    <section class="setup">
+      <div class="source-block">
+        <div class="field-title"><h2>Source video</h2><small id="sourceTrailInfo"></small></div>
+        <button id="pickVideoBtn" type="button" class="btn pick-video" title="Choose a video from any drive">
+          <svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg><span id="pickVideoLabel" class="pick-label">Choose source video…</span><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg>
+        </button>
+        <small id="playerInfo" class="hint"></small>
+        <div class="source-actions">
+          <button id="rallyOpen" type="button" class="btn" title="Auto Rally · Full match" disabled><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg> Auto Rally</button>
+          <button id="trackSourceBtn" type="button" class="btn" title="Track the ball throughout this source" disabled>Track ball</button>
+        </div>
+        <div id="rallyJob" hidden>
+          <div id="rallyProgressRow">
+            <progress id="rallyProgress" max="100" aria-label="Auto Rally progress"></progress>
+            <span id="rallyPercent"></span>
+          </div>
+          <small id="rallyStatus" role="status"></small>
+          <div id="rallyTiming">
+            <span>Elapsed <strong id="rallyElapsed"></strong></span>
+            <span id="rallyRemaining" title="Estimated time remaining based on processing speed"></span>
+          </div>
+          <button class="btn small ghost" id="rallyCancel">Cancel</button>
+          <button id="rallyOpenFolder" type="button" class="btn primary" hidden>Open output folder</button>
+        </div>
+        <div id="rallyProjects" hidden>
+          <small class="hint">Open project</small>
+          <button id="rallyLoad" type="button" class="btn small">
+            Full Rallies <span id="rallyFullCount"></span>
+          </button>
+          <button id="rallyLoadHighlight" type="button" class="btn small">
+            Highlight <span id="rallyHighlightCount"></span>
+          </button>
+        </div>
+      </div>
+      <div class="tabs" role="tablist" aria-label="Setup">
+        <button id="adjustTab" role="tab" aria-selected="true" aria-controls="adjustPane">Adjust</button>
+        <button id="matchTab" role="tab" aria-selected="false" tabindex="-1" aria-controls="matchPane">Match</button>
+        <button id="trimTab" role="tab" aria-selected="false" tabindex="-1" aria-controls="trimPane">Trim source</button>
+      </div>
+      <div id="adjustPane" class="pane" role="tabpanel" aria-labelledby="adjustTab">
+        <div class="field-title"><label for="brightSlider"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg> Brightness</label><output id="brightLabel">0%</output></div>
+        <div class="bright-row">
+          <input id="brightSlider" aria-label="Brightness" type="range" min="-50" max="50" step="5" value="0" disabled
+                 title="Brighten or darken the current source video — the rest of the look is automatic" />
+          <button id="brightReset" type="button" class="btn small ghost hidden" title="Reset brightness">↺</button>
+          <button id="brightAutoBtn" type="button" class="btn small" disabled
+                  title="Measure the frame shown and pick the brightness level that puts its mid-tones at a well-exposed level — you can still nudge the slider afterwards">Auto</button>
+        </div>
+        <div class="bright-modes">
+          <label class="bright-all" title="Use one brightness for every source video — the ones already added and any you pick from now on">
+            <input id="brightAll" type="checkbox" />
+            <span id="brightAllText">Apply to all sources</span>
+          </label>
+          <label class="bright-all" title="Every source video — including ones you pick later — is measured and gets its own automatic level; sources you adjust by hand keep your level">
+            <input id="brightAutoAll" type="checkbox" />
+            <span id="brightAutoAllText">Auto for all sources</span>
+          </label>
+        </div>
+        <details class="tone-details">
+          <summary>Color settings</summary>
+          <div class="bright-auto">
+            <small id="brightAuto" class="hint">Auto: gamma, contrast, colour and gain follow the slider</small>
+            <button id="brightAnalyze" type="button" class="btn small ghost" disabled
+                    title="Re-measure highlight headroom and colour from the frame shown in the player (pause on a typical frame first)">Analyse frame</button>
+          </div>
+          <small id="brightHint" class="hint"></small>
+        </details>
+        <div class="field-title divider"><h3><svg class="icon" aria-hidden="true"><use href="#i-crop"/></svg> Crop</h3>
+          <small id="cropLabel" class="hint">Full frame</small>
+          <button id="cropBtn" type="button" class="btn small" disabled>Edit crop</button>
+        </div>
+        <div class="field-title divider"><label for="slowSlider"><svg class="icon" aria-hidden="true"><use href="#i-speed"/></svg> Replay speed</label><output id="slowLabel">50%</output></div>
+        <input id="slowSlider" type="range" min="10" max="100" step="5" value="50" />
+        <small class="hint" id="slowHint"></small>
+      </div>
+      <div id="matchPane" class="pane" role="tabpanel" aria-labelledby="matchTab" hidden>
+        <h3>Intro card</h3>
+        <label>Tournament
+          <input id="tournament" type="text" placeholder="e.g. VL TOUR 2026" />
+        </label>
+        <label>Player 1
+          <input id="player1" type="text" placeholder="Player 1" />
+        </label>
+        <label>Player 2
+          <input id="player2" type="text" placeholder="Player 2" />
+        </label>
+        <label>Intro (seconds)
+          <input id="introSeconds" type="number" min="0" max="15" step="0.5" value="4" />
+        </label>
+        <small class="hint">Set the intro to 0 seconds to skip it.</small>
+      </div>
+      <div id="trimPane" class="pane" role="tabpanel" aria-labelledby="trimTab" hidden>
+        <h3>Export source</h3>
+        <small id="exportSourceInfo" class="hint">—</small>
+        <!-- Part selector: keep only From -> To of the source (per source video). -->
+        <div class="trim-grid">
+          <label for="trimStart" class="trim-cap">From</label>
+          <input id="trimStart" class="trim-input" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="00:00.00" disabled
+                 title="Keep the video from this time (m:ss or seconds). Empty = from the start." />
+          <button id="trimStartBtn" type="button" class="btn small ghost" disabled
+                  title="Set From to the player position (key [)">⇤ Playhead</button>
+          <label for="trimEnd" class="trim-cap">To</label>
+          <input id="trimEnd" class="trim-input" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="end" disabled
+                 title="Keep the video up to this time (m:ss or seconds). Empty = to the end." />
+          <button id="trimEndBtn" type="button" class="btn small ghost" disabled
+                  title="Set To to the player position (key ])">⇥ Playhead</button>
+        </div>
+        <small id="trimMsg" class="hint trim-msg hidden"></small>
+        <div class="crop-row">
+          <button id="exportSourceBtn" type="button" class="btn small primary" disabled
+                  title="Export the whole video now viewing as one file, with its brightness and crop burned in — no intro, slow-mo or events">⤓ Export full source</button>
+          <button id="trimResetBtn" type="button" class="btn small ghost trim-reset hidden"
+                  title="Clear From / To — export the whole video again">↺ Whole video</button>
+        </div>
+        <small class="hint">Use <kbd>[</kbd> and <kbd>]</kbd> to set the range. Leave both blank for the full video. This export skips the intro and replays.</small>
+      </div>
+    </section>
+    <section class="render-card" aria-label="Export video">
+      <label class="field-title res-row">Resolution
+        <select id="resolutionSelect" title="Output resolution up to source size"><option value="0">Auto</option></select>
+      </label>
+      <div class="render-summary" id="renderSummary">Ready — add highlight events to enable export.</div>
+
+      <button id="renderBtn" class="btn render" disabled>
+        <svg class="icon" aria-hidden="true"><use href="#i-export"/></svg>
+        <span>Export highlight video</span>
+      </button>
+
+      <div id="progressBox" class="progress hidden" role="status">
+        <div class="progress-meta">
+          <span class="progress-stage-wrap">
+            <span class="progress-spinner"></span>
+            <span id="progressStage">Initializing…</span>
+          </span>
+          <span id="progressPct">0%</span>
+        </div>
+        <div class="progress-bar">
+          <div id="progressFill"></div>
+          <div class="progress-shimmer"></div>
+        </div>
+        <div class="progress-msg muted" id="progressMsg"></div>
+        <div class="row"><button id="cancelBtn" class="btn ghost">Cancel</button></div>
+      </div>
+
+      <div id="resultBox" class="result hidden" role="status">
+        <h3><span class="check">✓</span> Done</h3>
+        <div class="result-info">
+          <span class="muted">File:</span>
+          <code id="resultFilename">—</code>
+        </div>
+        <div class="row">
+          <button id="openFolderBtn" type="button" class="btn primary">Open output folder</button>
+          <button id="newRenderBtn" type="button" class="btn ghost">New render</button>
+        </div>
+      </div>
+    </section>
+  </aside>
+  <section class="dock" id="dock" aria-label="Events and output tools">
+    <div id="dockGrip" role="separator" tabindex="0" aria-label="Resize events panel" aria-orientation="horizontal" title="Drag to resize · Double-click to reset"></div>
+    <div class="dock-header">
+      <div class="tabs" role="tablist" aria-label="Editing tools">
+        <button id="eventsTab" role="tab" aria-controls="eventsPanel" aria-selected="true"><svg class="icon" aria-hidden="true"><use href="#i-events"/></svg> Events <span id="clipCount">0</span></button>
+        <button id="textTab" role="tab" aria-controls="textPanel" tabindex="-1" aria-selected="false" title="Edit text in output preview" disabled><svg class="icon" aria-hidden="true"><use href="#i-text"/></svg> Text</button>
+        <button id="musicTab" role="tab" aria-controls="musicPanel" tabindex="-1" aria-selected="false" title="Edit music in output preview" disabled><svg class="icon" aria-hidden="true"><use href="#i-music"/></svg> Music</button>
+        <button id="trailTab" role="tab" aria-controls="trailPanel" tabindex="-1" aria-selected="false" hidden>Ball trail</button>
+      </div>
+      <div class="row" id="eventActions">
+        <button id="undoClipBtn" class="btn small ghost" title="Undo (Ctrl+Z)" disabled><svg class="icon" aria-hidden="true"><use href="#i-undo"/></svg> Undo</button>
+        <button id="clearClips" class="btn small ghost">Clear all</button>
+      </div>
+      <button id="toggleDock" class="btn small ghost" aria-expanded="true" aria-label="Collapse panel" title="Collapse panel"><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg></button>
+    </div>
+    <div id="eventNav" hidden>
+      <button type="button" class="btn small" id="prevEvent" aria-label="Preview previous event" title="Preview previous event (↑)">↑</button>
+      <label>Event <input id="eventNumber" type="number" min="1" step="1" aria-label="Event number" title="Enter an event number and press Enter to preview"></label>
+      <button type="button" class="btn small" id="nextEvent" aria-label="Preview next event" title="Preview next event (↓)">↓</button>
+      <span id="moveHint" role="status"></span>
+      <label>Move to <input id="eventTarget" type="number" min="1" step="1" placeholder="#" aria-label="New event position"></label>
+      <button type="button" class="btn small" id="moveEvent" disabled>Move</button>
+    </div>
+    <div class="clips-table-wrap" id="eventsPanel" role="tabpanel" aria-labelledby="eventsTab">
+      <table class="clips-table">
+        <colgroup>
+          <col class="col-num" />
+          <col class="col-check" />
+          <col class="col-src" />
+          <col class="col-time" />
+          <col class="col-time" />
+          <col class="col-dur" />
+          <col class="col-act" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th title="Slow-motion (uncheck = real-speed only)">Slow</th>
+            <th title="Source video of this event">Src</th>
+            <th>Start</th>
+            <th>End</th>
+            <th>Length</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="clipsBody">
+          <tr class="empty"><td colspan="7">No events yet.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <section id="trailPanel" role="tabpanel" aria-labelledby="trailTab" class="inactive" hidden>
       <div class="trail-row">
         <strong id="trailTitle">Ball trail</strong>
         <select id="trailDetector" aria-label="Ball detector">
@@ -320,62 +468,15 @@
         <button class="btn ghost" id="trailRestore">Restore hidden sections</button>
       </div>
     </section>
-    <dialog id="trailDialog">
-      <strong id="trailDialogTitle">Draw the playing area</strong>
-      <p id="areaInstructions">Drag around the ball’s flight, including both paddles. Leave other tables outside the box.</p>
-      <div id="speedSetup" hidden>
-        <p>Click the two ends of a <b>long edge</b> first. Continue around the tabletop to mark corners 3 and 4.</p>
-        <div class="trail-row">
-          <select id="speedScene" aria-label="Camera scene"></select>
-          <input type="range" id="speedFrame" aria-label="Choose a clear frame" step="0.01">
-          <button id="speedReset" class="btn ghost">Clear points</button>
-          <button id="speedRemove" class="btn ghost" hidden>Remove calibration</button>
-        </div>
-      </div>
-      <canvas id="trailImage" width="960" height="540"></canvas>
-      <div class="trail-row">
-        <button class="btn primary" id="trailApply">Use area</button>
-        <button class="btn ghost" id="speedNext" hidden>Use &amp; next scene</button>
-        <button class="btn ghost" id="trailDismiss">Cancel</button>
-        <span role="status" id="trailHelp"></span>
-      </div>
-    </dialog>
-
-    <!-- Preview-output transport: visible only while "Preview output" is on.
-         Plays the clips in render order (slow-mo replay phases included),
-         switching the player to each event's source and skipping the
-         dead-time between events. Navigation is by output segment; the
-         readout shows output-position / total-output (intro card excluded,
-         since it's a rendered card with no live preview). -->
-    <div class="preview-bar hidden" id="previewBar">
-      <span class="pv-badge"><span class="pv-dot"></span> Preview output</span>
-      <span class="pv-transport">
-        <button class="pv-btn" id="pvPrev" title="Previous segment">⏮</button>
-        <button class="pv-btn" data-pv-seek="-5" title="Back 5s (output timeline)">−5s</button>
-        <button class="pv-btn pv-play" id="pvPlay" title="Play / Pause">❚❚</button>
-        <button class="pv-btn" data-pv-seek="5" title="Forward 5s (output timeline)">+5s</button>
-        <button class="pv-btn" id="pvNext" title="Next segment">⏭</button>
-      </span>
-      <span class="pv-phase" id="pvPhase">Event 1/1 · Real</span>
-      <span class="pv-time" id="pvTime" title="output position / total output">0:00.00 / 0:00.00</span>
-      <button class="pv-exit" id="pvExit" title="Exit preview (Esc)">✕</button>
-    </div>
-
     <!-- Text overlays editor: shown only while Preview output is on, so text is
          edited against the real output (kept segments only), right by the video.
          Pause the preview to drag labels; play to verify their time windows. -->
-    <div class="text-panel hidden" id="textPanel">
+    <div class="text-panel hidden inactive" id="textPanel" role="tabpanel" aria-labelledby="textTab">
       <div class="text-header">
         <h3>Text overlays (<span id="textCount">0</span>)</h3>
         <button id="addTextBtn" type="button" class="btn small primary">＋ Add text</button>
       </div>
-      <p class="muted text-hint">
-        Burned onto the final video. Set when each text shows with its <b>Start / End sliders</b>
-        (slider full left = from the start, full right = until the end; both at the edges = whole video).
-        You can also <b>drag a text bar on the timeline below</b> to move it or <b>drag its edges</b> to trim, and
-        <b>click a bar to edit</b> that text. <b>Pause &amp; drag the label on the player</b> to position it — or <b>double-click a label to edit its text right there</b>.
-        (The timeline is the highlight output — the intro is added automatically.)
-      </p>
+      <p class="muted text-hint">Drag timeline bars to change timing. Pause to drag labels on the video or double-click to edit.</p>
       <!-- CapCut-style output timeline: a base video track (the kept segments)
            plus one lane per text whose bar = its [start,end] window. -->
       <div id="textTimeline" class="tx-timeline"></div>
@@ -385,9 +486,9 @@
     <!-- Background music: one global track mixed onto the final output. Shown
          only while Preview output is on, so you can audition the mix live
          against the assembled video (like CapCut's audio track). -->
-    <div class="music-panel hidden" id="musicPanel">
+    <div class="music-panel hidden inactive" id="musicPanel" role="tabpanel" aria-labelledby="musicTab">
       <div class="text-header">
-        <h3>🎵 Background music</h3>
+        <h3>Background music</h3>
         <div class="row">
           <button id="musicClearBtn" type="button" class="btn small ghost hidden" title="Remove the background music">✕ Remove music</button>
           <button id="musicAuditionBtn" type="button" class="btn small" title="Listen to the track on its own">▶ Audition</button>
@@ -429,93 +530,29 @@
     </div>
     <audio id="musicAudio" preload="auto"></audio>
 
-    <div class="player-meta">
-      <span class="muted" id="playerInfo">No video selected</span>
-      <span class="muted" id="captureStatus"></span>
-    </div>
   </section>
-
-  <!-- C. CLIPS --------------------------------------------------------- -->
-  <section class="card clips-card">
-    <div class="clips-header">
-      <h2>3 · Highlight Events (<span id="clipCount">0</span>)</h2>
-      <div class="row">
-        <button id="undoClipBtn" class="btn ghost" title="Undo (Ctrl+Z)" disabled>↩ Undo</button>
-        <button id="clearClips" class="btn ghost">Clear all</button>
-      </div>
-    </div>
-
-    <div class="clips-table-wrap">
-      <table class="clips-table">
-        <colgroup>
-          <col class="col-check" />
-          <col class="col-num" />
-          <col class="col-src" />
-          <col class="col-time" />
-          <col class="col-time" />
-          <col class="col-dur" />
-          <col class="col-act" />
-        </colgroup>
-        <thead>
-          <tr>
-            <th title="Slow-motion (uncheck = real-speed only)">SLO</th>
-            <th>#</th>
-            <th title="Source video of this event">Src</th>
-            <th>Start</th>
-            <th>End</th>
-            <th>Dur</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody id="clipsBody">
-          <tr class="empty"><td colspan="7">No events yet.</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <!-- D. RENDER -------------------------------------------------------- -->
-  <section class="card render-card">
-    <h2>4 · Export Video</h2>
-    <div class="render-summary" id="renderSummary">Ready — add highlight events to enable export.</div>
-
-    <button id="renderBtn" class="btn render" disabled>
-      <svg class="render-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <polygon points="5 3 19 12 5 21 5 3"></polygon>
-      </svg>
-      <span>Export highlight video</span>
-    </button>
-
-    <div id="progressBox" class="progress hidden">
-      <div class="progress-meta">
-        <span class="progress-stage-wrap">
-          <span class="progress-spinner"></span>
-          <span id="progressStage">Initializing…</span>
-        </span>
-        <span id="progressPct">0%</span>
-      </div>
-      <div class="progress-bar">
-        <div id="progressFill"></div>
-        <div class="progress-shimmer"></div>
-      </div>
-      <div class="progress-msg muted" id="progressMsg"></div>
-      <div class="row"><button id="cancelBtn" class="btn ghost">Cancel</button></div>
-    </div>
-
-    <div id="resultBox" class="result hidden">
-      <h3><span class="check">✓</span> Done</h3>
-      <div class="result-info">
-        <span class="muted">File:</span>
-        <code id="resultFilename">—</code>
-      </div>
-      <div class="row">
-        <button id="openFolderBtn" type="button" class="btn primary">📁 Open output folder</button>
-        <button id="newRenderBtn" type="button" class="btn ghost">New render</button>
-      </div>
-    </div>
-  </section>
-
 </main>
+
+    <dialog id="trailDialog">
+      <strong id="trailDialogTitle">Draw the playing area</strong>
+      <p id="areaInstructions">Drag around the ball’s flight, including both paddles. Leave other tables outside the box.</p>
+      <div id="speedSetup" hidden>
+        <p>Click the two ends of a <b>long edge</b> first. Continue around the tabletop to mark corners 3 and 4.</p>
+        <div class="trail-row">
+          <select id="speedScene" aria-label="Camera scene"></select>
+          <input type="range" id="speedFrame" aria-label="Choose a clear frame" step="0.01">
+          <button id="speedReset" class="btn ghost">Clear points</button>
+          <button id="speedRemove" class="btn ghost" hidden>Remove calibration</button>
+        </div>
+      </div>
+      <canvas id="trailImage" width="960" height="540"></canvas>
+      <div class="trail-row">
+        <button class="btn primary" id="trailApply">Use area</button>
+        <button class="btn ghost" id="speedNext" hidden>Use &amp; next scene</button>
+        <button class="btn ghost" id="trailDismiss">Cancel</button>
+        <span role="status" id="trailHelp"></span>
+      </div>
+    </dialog>
 
 <!-- File browser modal: pick a source video from any drive/folder ------- -->
 <div id="browseModal" class="modal hidden" aria-hidden="true">
