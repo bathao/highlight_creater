@@ -157,6 +157,41 @@ class PointReviewTests(unittest.TestCase):
         self.flying[60:65] = self.cross[60:65] = False
         self.assertEqual(self.review(), [self.clip])
 
+    def wide_exchange(self, side):
+        self.clip.update(finish=98., end=98.3)
+        self.flight(50,52)
+        # Outbound smash, one missing bin, then a return towards the table.
+        self.xy[58:61,0] = .5 + side*.4*np.array([.3,.65,1.])
+        self.xy[58:61,1] = .55
+        self.flying[59:61] = True
+        self.xy[63:69,0] = .5 + side*.4*np.array([.36,.25,.18,.11,.06,.01])
+        self.xy[63:69,1] = .55
+        self.flying[63:69] = self.cross[63:69] = True
+        self.near[0,60:70] = 0
+        self.far[2,66:68] = .8
+
+    def test_recover_wide_return_to_either_side_with_sparse_crossings(self):
+        for side in (-1, 1):
+            with self.subTest(side=side):
+                self.wide_exchange(side)
+                event, = self.review()
+                self.assertEqual((event['finish'], event['end']), (99.1, 99.4))
+                self.assertEqual(event['crossings'], 8)
+                self.assertEqual(event['start'], self.clip['start'])
+
+    def test_wide_return_requires_reversal_and_opponent_motion(self):
+        self.wide_exchange(1)
+        self.far[2] = 0
+        self.assertEqual(self.review(), [self.clip])
+        self.far[2,66:68] = .8
+        self.xy[63:69,0] = 1 - self.xy[63:69,0]  # Unrelated flight from the other side.
+        self.assertEqual(self.review(), [self.clip])
+        self.xy[63:69,0] = np.linspace(.51,.65,6)  # Still going away.
+        self.assertEqual(self.review(), [self.clip])
+        self.xy[63:] = np.nan
+        self.flying[63:] = self.cross[63:] = False
+        self.assertEqual(self.review(), [self.clip])
+
 
 class ServeLeadInTests(unittest.TestCase):
     def serve(self, flight_at=29, hidden=True):

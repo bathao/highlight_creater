@@ -333,14 +333,34 @@ def short_opening(first, finish, lower, near, moving, stance, xy, span):
     return max(lower, int(before[0])-2)
 
 
-def rally_tail(first, finish, limit, inputs, moving, span):
+def wide_return(first, finish, lateral, flying, hits):
+    """Confirm a fast trip outside the table and a return from the same side."""
+    # Three consecutive moving samples back at the table. A gap at the
+    # turnaround itself is normal when the receiver runs out of view.
+    if hits[2] - hits[0] != 2:
+        return False
+    incoming = lateral[hits[:3]]
+    side = np.sign(incoming[0])
+    back = -side * np.diff(incoming)
+    if not (np.all(back > .02) and back.sum() >= .12):
+        return False
+    for k in range(max(first+2, finish-2, hits[0]-5), hits[0]):
+        if not (flying[k-1] and flying[k]):
+            continue
+        out = side * lateral[k-2:k+1]
+        if (abs(out[0]) < .49 and out[-1] > .55
+                and np.all(np.diff(out) > .08) and out[-1]-out[0] > .30):
+            return True
+    return False
+
+
+def rally_tail(first, finish, limit, inputs, moving, lateral, span):
     # Follow a last smash or lob when a player leaves the pose detector's
     # view. A rolling ball and isolated detections cannot sustain the cut.
     A, B, xy, flying, cross, _ = inputs
     stop = min(limit, finish+2*HZ)
     recent = slice(max(first,finish-4),finish)
-    if (stop-finish < 6 or cross[first:finish].sum() < 5
-            or flying[recent].sum() < 2):
+    if stop-finish < 6:
         return finish
     window = slice(finish,min(stop,finish+10))
     swing = slice(finish+3,min(stop,finish+12))
@@ -362,6 +382,11 @@ def rally_tail(first, finish, limit, inputs, moving, span):
         hits = hits[:gaps[0]+1]
     if len(hits) < 3 or hits[-1] < finish+5:
         return finish
+    # A steep exchange may produce very few horizontal samples. Require
+    # an actual reversal in that case, not just a player chasing the ball.
+    if cross[first:finish].sum() < 5 or flying[recent].sum() < 2:
+        if not wide_return(first, finish, lateral, flying, hits):
+            return finish
     if np.count_nonzero(np.diff(hits) == 1) < 2:
         return finish
     if np.linalg.norm(np.ptp(xy[hits], axis=0)) < .22*span:
@@ -376,6 +401,7 @@ def refine_points(cfg, inputs, events):
     centre, span, depth = table_geometry(cfg)
     near = near_table(xy, centre, span, depth)
     moving = near & flying
+    lateral = (xy[:,0] - centre[0]) / span
     origin = cfg['start']
 
     def index(t):
@@ -410,7 +436,7 @@ def refine_points(cfg, inputs, events):
         elif (b-a <= 25 and near[clip].sum() < 2 and (flying[clip] & ~near[clip]).sum() >= 3
               and not moving[b:min(b+4,limit)].any()):
             continue
-        last = rally_tail(first, b, limit, inputs, moving, span)
+        last = rally_tail(first, b, limit, inputs, moving, lateral, span)
         if last > b:
             event['finish'] = round(min(cfg['end'],origin+last/HZ),3)
             event['end'] = min(cfg['end'],round(event['finish']+.30,3))

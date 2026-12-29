@@ -1,5 +1,15 @@
 # Auto Rally · Kế hoạch cắt gọn một trận bóng bàn
 
+## Bóng đi rộng khi mất dấu VĐV · Hồ Hoàng Anh #46
+
+- [x] Đối chiếu #46 của bản `235913_3052ab` (ID gốc 47) với video và dữ liệu bóng. Clip dừng ở 20:29.275, bóng đã quay lại bàn sau khi VĐV gần ra khỏi vùng nhận diện.
+- [x] Kiểm tra đường bóng đi ra rồi đổi hướng về bàn khi thiếu mẫu di chuyển ngang. Giữ điều kiện về chuyển động cổ tay, mất dấu VĐV, bóng dừng và biên pha kế tiếp.
+- [x] Kiểm tra hai hướng, trường hợp bóng đi ra không quay lại, đối chiếu các nguồn cũ và lưu project xem thử riêng.
+
+**Kết quả so với `fd3e77d`.** Trong 9 cấu hình đã lưu, chỉ #46 thay đổi. Clip bắt đầu ở 20:25.625, kết thúc ở 20:30.875, dài thêm 1,6 giây. Play ước tính tăng từ 2 lên 3,6 giây. Giữ 67 rally và 11 Highlight trên 5 giây. 98 kiểm thử Python đạt. Đã kiểm tra hình ảnh cuối clip và giải mã video xuất riêng có âm thanh.
+
+Mở `Rally_Experimental_1128_HoHoangAnh_R46_Review` hoặc [xem riêng #46](workspace/ball/rallies/temp/Review_HoHoangAnh_Rally_46.mp4). Cần kiểm chứng thêm với các trận có đường bóng rộng bị che lâu và bóng ở bàn lân cận.
+
 ## Rà lại Play dưới 2 giây
 
 - [x] Đối chiếu #7, #37, #42 của bản `191325_review` với video gốc, tách thời gian Play khỏi phần đệm của clip.
