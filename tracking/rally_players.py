@@ -9,6 +9,49 @@ def enabled(cfg):
     return cfg.get('segmentation') == 'experimental' and len(cfg.get('players') or []) == 2
 
 
+def height_references(people, play, hz):
+    """Estimate visible box height per table end between sustained changes of sides.
+
+    Work in image coordinates. Occlusion by the table and perspective affect
+    the two ends differently, even for the same person. Shirt colours may
+    change during a break, so use paired poses around ball movement here.
+    """
+    paired = (people[:, :, 4] > .4).all(axis=1)
+    active = np.flatnonzero(paired & play)
+    heights = people[:, :, 3] - people[:, :, 1]
+    # Take the nearest 30 seconds of evidence within two minutes of a pause.
+    # Looking farther can mix in the next switch during short games.
+    boundaries = [0]
+    for i in np.flatnonzero(np.diff(active) > 15*hz):
+        left, right = active[i:i+2]
+        before = active[active.searchsorted(left - 120*hz):i+1][-30*hz:]
+        after = active[i+1:active.searchsorted(right + 120*hz)][:30*hz]
+        # A crouch or a passer-by is too brief to establish a new reference.
+        if any(len(group) < 6*hz or group[-1]-group[0] < 20*hz for group in (before, after)):
+            continue
+        previous, following = (np.percentile(heights[group], 80, axis=0)
+                               for group in (before, after))
+        # A swap makes one end taller and the other shorter. Ignore common
+        # changes in zoom and small differences caused by playing position.
+        smaller, larger = sorted(following / previous)
+        if smaller < .95 and larger > 1.05 and larger / smaller >= 1.5:
+            boundaries.append((left + right) // 2)
+
+    if len(boundaries) == 1:
+        return None
+    boundaries.append(len(people))
+    refs = np.zeros_like(heights, dtype=float)
+    for start, stop in zip(boundaries, boundaries[1:]):
+        samples = active[active.searchsorted(start):active.searchsorted(stop)]
+        if len(samples) < 6*hz:
+            continue
+        # Include upright poses between points. Exclude the long break
+        # itself, where people standing near the table may be spectators.
+        span = slice(samples[0], samples[-1]+1)
+        refs[start:stop] = np.percentile(heights[span][paired[span]], 80, axis=0)
+    return refs
+
+
 def shirt_path(cache, index):
     return Path(cache) / f'shirt-v1-{index:04d}.json'
 

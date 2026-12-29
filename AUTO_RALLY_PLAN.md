@@ -1,5 +1,27 @@
 # Auto Rally · Kế hoạch cắt gọn một trận bóng bàn
 
+## Chiều cao quan sát được khi đổi sân · 29/12/2026
+
+- [x] Experimental với hai vùng Players học riêng từng đầu bàn theo thời gian. Phân biệt thay đổi kéo dài với cúi giao, bị che, nghỉ hoặc người đi ngang. Giữ nguyên Classic và mốc Game 1 start.
+- [x] Kiểm tra khi hai VĐV chênh lệch vóc dáng, đổi sân, thiếu mẫu hoặc thay áo. So sánh với các trận đã quét.
+- [x] Chạy lại toàn trận Hồ Hoàng Anh từ cấu hình gốc, kiểm tra đầu pha #3, cuối pha #6 và cú giao kế tiếp. Lưu project riêng để đối chiếu.
+
+**Cách tính.** Sau khoảng trống ít nhất 15 giây giữa các mẫu có bóng di chuyển gần bàn và hai người cùng hiện diện, so sánh tối đa 30 giây mẫu gần nhất mỗi bên trong phạm vi 2 phút. Cần ít nhất 6 giây mẫu trải trên 20 giây mỗi bên. Tách khi chiều cao khung người ở hai đầu thay đổi ngược chiều đủ rõ. Không cần biết tuổi, màu áo cố định hoặc bảng điểm. Nếu thiếu bằng chứng thì giữ cách tính cũ.
+
+Từng đoạn dùng phân vị 80 của chiều cao khung người ở mỗi đầu để tính ngưỡng tối thiểu 49%. Giữ cách tính cũ cho chuyển động cổ tay và tư thế vì thay cả hai làm mất pha trong set 2. Nếu hai lần phân tích cùng thấy một pha, giữ phần chuẩn bị sớm hơn của bản cũ tối đa 1,2 giây, giới hạn bởi Start và cuối clip trước. Phần đệm này không cộng vào Play.
+
+**Đối chiếu Hồ Hoàng Anh.** Project mới `Rally_Experimental_1128_HoHoangAnh_DaLat_3-0_20261229_174018_height` giữ Start 02:53.275 và ngưỡng Highlight 5 giây của `8842aa`. Chiều cao tham chiếu gần/xa theo ba đoạn lần lượt khoảng 806/193, 653/380 và 781/198 px. Từ 67 pha lên 74 trước lọc. Bỏ qua 1 pha nghi giao lại lúc 06:55.825, còn 73 pha, 11 Highlight. Bản đầy đủ có tiền tố `Rally_All_`. Event 1 vẫn là khởi động sau Start.
+
+| Event mới | Mốc nguồn | Kiểm tra trên Full Rallies |
+|---|---|---|
+| 3 | 03:24.825–03:32.475 | 00:09 có chuẩn bị giao, Play 6,9 giây |
+| 6 | 04:04.325–04:08.075 | 00:27 có giao và đỡ bóng |
+| 7 | 04:13.575–04:16.575 | 00:31 có cú giao thứ hai của cùng VĐV |
+
+85 kiểm thử tự động đã qua. Đã giải mã toàn bộ hình và tiếng của bản xuất 2688 × 1512. Vẫn cần đối chiếu các điểm còn lại, đặc biệt là pha bị lọc. Kết quả chưa đo được tỷ lệ bỏ sót trên toàn trận.
+
+**So sánh với `dda63ab`.** Trên 7 cấu hình toàn trận của Dương Chí Thành, FQuang, Vinh, QVinh 3–1 và QVinh 2–3, các mốc cắt, nhãn giao lại và danh sách Highlight đều giữ nguyên giữa hai phiên bản. Tính một cấu hình gần nhất cho mỗi trận có 454 pha trước lọc, 447 pha sau lọc và 96 Highlight. QVinh 2–3 ban đầu chưa vẽ Players. Thử riêng với hai vùng ước lượng từ khung hình đầu cũng cho kết quả giống nhau giữa hai phiên bản.
+
 ## Tích hợp giao lại vào Analyze & Export
 
 - [x] Phân tích lượt giao trong Experimental với dữ liệu người và bóng đã quét. Giữ đường chạy Classic và khả năng dùng lại cache.

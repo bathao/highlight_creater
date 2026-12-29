@@ -258,7 +258,7 @@ def find_events(cfg, cache):
     else:
         import rally, serve_review
     features, balls, people = rally.observations(cfg, cache)
-    events = rally.segment(cfg, features)
+    events = rally.segment(cfg, features, people)
     if events and cfg.get('segmentation') == 'experimental':
         progress(98, 'Checking serves and possible lets')
         rows = serve_review.review(cfg, events, balls, people)

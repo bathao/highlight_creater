@@ -114,6 +114,65 @@ class PlayerSelectionTests(unittest.TestCase):
         np.testing.assert_allclose(model.samples, [RED, BLUE])
 
 
+class HeightReferenceTests(unittest.TestCase):
+    def setUp(self):
+        self.people = np.zeros((1500, 2, 44))
+        self.people[:, :, 4] = .9
+        self.people[:, :, 1] = .30
+        self.people[:, :, 3] = [.83, .43]
+        self.people[550:950, :, 3] = [.73, .55]
+        self.play = np.ones(1500, dtype=bool)
+        self.play[400:550] = self.play[950:1100] = False
+
+    def references(self):
+        return rp.height_references(self.people, self.play, rally.HZ)
+
+    def test_switch_and_return_use_local_height_even_without_shirt_data(self):
+        self.people[400:550, :, 3] = .97  # people passing during a break
+        self.people[120:132, 1, 3] = .39  # low server behind the table
+        refs = self.references()
+        np.testing.assert_allclose(refs[[120,700,1300]], [[.53,.13],[.43,.25],[.53,.13]])
+        far = self.people[:, 1]
+        self.assertFalse(rally.body(far)[0,125])
+        self.assertTrue(rally.body(far, refs[:,1])[0,125])
+        flipped = rp.height_references(self.people[:,::-1], self.play, rally.HZ)
+        np.testing.assert_allclose(flipped, refs[:,::-1])
+
+    def test_height_is_relative_to_camera_scale_and_confidence_still_matters(self):
+        refs = self.references()
+        self.people[:, :, 1:4:2] *= .8
+        np.testing.assert_allclose(self.references(), .8*refs)
+        self.people[30,1,4] = .35
+        self.assertFalse(rally.body(self.people[:,1], self.references()[:,1])[0,30])
+
+    def test_quiet_gaps_and_brief_crouches_do_not_change_scale(self):
+        self.people[550:950, :, 3] = [.83, .43]
+        self.people[550:562, :, 3] = [.73, .55]
+        self.assertIsNone(self.references())
+        self.people[550:950, :, 3] = [.65, .39]  # both ends shrink
+        self.assertIsNone(self.references())
+
+    def test_no_change_without_sustained_paired_evidence(self):
+        self.play[:] = True
+        self.assertIsNone(self.references())
+        self.people[400:1100,1,4] = 0
+        self.people[610:690,1,4] = .9
+        self.assertIsNone(self.references())
+        self.play[:] = False
+        self.assertIsNone(self.references())
+
+    def test_keep_only_overlapping_preparation_and_respect_previous_end(self):
+        events = [dict(start=12., serve=12.4, finish=14., end=14.3),
+                  dict(start=14.5, serve=15., finish=16., end=16.3),
+                  dict(start=18., serve=18.4, finish=20., end=20.3)]
+        baseline = [dict(start=11.3, serve=11.7, finish=13.),
+                    dict(start=14.1, serve=14.5, finish=16.),
+                    dict(start=17., serve=17.4, finish=18.2)]
+        rally.preserve_serve_prep(events, baseline, 11.5)
+        self.assertEqual([c['start'] for c in events], [11.5,14.3,18.])
+        self.assertEqual([c['serve'] for c in events], [12.4,15.,18.4])
+
+
 class ShirtCacheTests(unittest.TestCase):
     def test_torso_avoids_background_and_rejects_unreliable_joints(self):
         image = np.zeros((200,300,3), dtype=np.uint8)

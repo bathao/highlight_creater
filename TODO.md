@@ -2,6 +2,9 @@
 
 ## 2026-12-29 · Auto Rally Experimental
 
+- [x] Adapt the minimum visible player height after a supported end switch and preserve serve preparation. Recheck HoHoangAnh #3, #6 and the next serve in the exported video.
+- [ ] Review the remaining HoHoangAnh cuts and the possible let at 06:55.825 in the all-rallies project.
+
 - [x] Use pose, motion and adaptive shirt color to distinguish players from seated scorekeepers in Experimental with two player zones.
 - [x] [Recover the start of the serve](AUTO_RALLY_PLAN.md#giu-giao-bong) from the waiting stance and first ball flight, including when one player is hidden. Keep preparation time out of Highlight selection.
 - [x] [Test serving side and possible re-serves without a scoreboard](AUTO_RALLY_PLAN.md#giao-lai) in the offline review tool. Keep all original cuts.

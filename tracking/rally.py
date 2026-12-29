@@ -115,7 +115,7 @@ def players(cfg, detections, colors=None, play=None):
     return selected
 
 
-def body(row):
+def body(row, height_ref=None):
     l,t,r,b,conf = row[:,:5].T
     h = b-t
     valid = conf>.4
@@ -127,7 +127,10 @@ def body(row):
     # to the table differs considerably between near and far players.
     standing = valid & (h > normal*.80)
     base = np.percentile(t[standing],25)
-    visible = valid & (h>normal*.49) & (h<normal*1.45)
+    # Adapt only the lower visibility gate. Re-scaling wrist motion and
+    # stance at every switch can turn a real serve into a quiet interval.
+    reference = normal if height_ref is None else np.where(height_ref > 0, height_ref, normal)
+    visible = valid & (h>reference*.49) & (h<normal*1.45)
     joints = row[:,5:].reshape(len(row),13,3)
     shoulders = joints[:,1:3,:2].mean(axis=1)
     hips = joints[:,7:9,:2].mean(axis=1)
@@ -255,7 +258,8 @@ def observations(cfg, cache):
         colors = rally_players.read_shirts(cfg, cache)
         play = smooth(cross, 5) > .15
     picked = players(cfg, poses, colors, play)
-    body_a, body_b = [body(picked[:,k]) for k in (0,1)]
+    refs = rally_players.height_references(picked, play, HZ) if play is not None else None
+    body_a, body_b = [body(picked[:,k], None if refs is None else refs[:,k]) for k in (0,1)]
     return (body_a,body_b,xy,flying,cross,hit), balls, picked
 
 
@@ -292,7 +296,32 @@ def recover_return(cfg, inputs, obscured, finish, limit):
     return finish
 
 
-def segment(cfg, inputs):
+def preserve_serve_prep(events, baseline, start):
+    """Keep a slightly earlier lead-in only when the measured points overlap."""
+    lower = start
+    j = 0
+    for event in events:
+        while j < len(baseline) and baseline[j]['finish'] <= event['serve']:
+            j += 1
+        if j < len(baseline) and baseline[j]['serve'] < event['finish']:
+            earlier = baseline[j]['start']
+            if 0 < event['start'] - earlier <= 1.2:
+                event['start'] = max(lower, earlier)
+        lower = event['end']
+
+
+def segment(cfg, inputs, people=None):
+    events = _segment(cfg, inputs)
+    if events and people is not None and rally_players.enabled(cfg):
+        # Restoring a crouch can move the detected release to a later stroke.
+        # Reuse the same poses and ball data to protect the original toss.
+        baseline = (body(people[:,0]), body(people[:,1]), *inputs[2:])
+        if any(not np.array_equal(inputs[k][0], baseline[k][0]) for k in (0,1)):
+            preserve_serve_prep(events, _segment(cfg, baseline), cfg['start'])
+    return events
+
+
+def _segment(cfg, inputs):
     """Confirm a serve with later evidence. Never count editing handles as play."""
     A,B,xy,flying,cross,hit = inputs
     va,ra,sa,wa = A
