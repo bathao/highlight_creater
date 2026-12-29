@@ -397,6 +397,7 @@
       <button type="button" class="btn small" id="prevEvent" aria-label="Preview previous event" title="Preview previous event (↑)">↑</button>
       <label>Event <input id="eventNumber" type="number" min="1" step="1" aria-label="Event number" title="Enter an event number and press Enter to preview"></label>
       <button type="button" class="btn small" id="nextEvent" aria-label="Preview next event" title="Preview next event (↓)">↓</button>
+      <button type="button" class="btn small" id="reviewShort" title="Preview the next rally with estimated play under 2 seconds, excluding padding" hidden>Review &lt;2s · <span id="shortCount"></span></button>
       <span id="moveHint" role="status"></span>
       <label>Move to <input id="eventTarget" type="number" min="1" step="1" placeholder="#" aria-label="New event position"></label>
       <button type="button" class="btn small" id="moveEvent" disabled>Move</button>

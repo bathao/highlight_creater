@@ -1,5 +1,37 @@
 # Auto Rally · Kế hoạch cắt gọn một trận bóng bàn
 
+## Rà lại Play dưới 2 giây
+
+- [x] Đối chiếu #7, #37, #42 của bản `191325_review` với video gốc, tách thời gian Play khỏi phần đệm của clip.
+- [x] Kiểm tra lại đường bóng ngay cả khi clip đã có đủ phần chuẩn bị. Chỉ đổi mốc nếu có bằng chứng, không loại hoặc kéo dài pha chỉ để đủ 2 giây.
+- [x] Đánh dấu các pha còn ngắn trong Events, cho phép xem lần lượt. So sánh lại các trận đã lưu và kiểm tra biên đúng 2 giây.
+
+**Experimental với hai vùng Players.** Khi Play dưới 2 giây và đã có phần đệm dài, tìm đường bóng trong clip để tránh nhầm cú đỡ đầu tiên là giao bóng. Cần thêm mẫu chuyển động trong 0,3 giây để tránh tính cả lúc chuẩn bị. Rà cuối pha kể cả khi Play dưới 1,5 giây, vẫn yêu cầu bằng chứng bóng đang bay và chuyển động cổ tay khi mất dấu VĐV.
+
+**Project `Rally_Experimental_1128_HoHoangAnh_Short_Review`.** Giữ 67 clip và 11 Highlight. #37 đổi mốc giao ước tính từ 832,975 sang 832,075 giây. Nút **Review <2s** duyệt #7 (1,7 giây), #37 (1,8 giây), #42 (1,9 giây) theo thứ tự trong Events, kể cả sau khi đổi vị trí. Project cũ dùng Play đã lưu.
+
+**Đối chiếu riêng thay đổi này.** 9 cấu hình giữ nguyên biên clip, danh sách nghi giao lại và Highlight ở ngưỡng đã thử. Ngoài #37, 6 mốc giao ước tính thay đổi trong trận Dương Chí Thành. 96 kiểm thử Python đạt. Đã kiểm tra bảng Events bằng Chromium ở 7 độ rộng từ 350 đến 910 px, mô phỏng lệnh phát video.
+
+## Kiểm tra pha ngắn và đôi công · Hồ Hoàng Anh
+
+Mốc đối chiếu là `2636499` và số thứ tự trong Full Rallies 73 event của project `797ed9` sau lọc giao lại.
+
+- [x] Kiểm tra các event nhặt bóng 11, 17, 20, 62, 72 và chuẩn bị chưa giao 40.
+- [x] Khôi phục đầu pha 27, 38, 39, 46, 53, 65 và cuối pha 25, 51, 65. Xem lại cả khi Play rất ngắn, không loại chỉ vì thời lượng.
+- [x] Giữ biên Start, không lấn pha kế tiếp, kiểm tra Highlight và nhãn giao lại. Chạy lại dữ liệu các trận cũ và lưu bản đối chiếu riêng.
+
+**Experimental với hai vùng Players.** Trước khi đếm lượt giao, kiểm tra các pha ngắn có chuyển động ngoài vùng bàn nhưng thiếu dấu bóng quanh bàn. Tìm ngược đường bóng liên tục sau tư thế chờ đối với Play tối đa 2 giây. Nếu mất dấu một VĐV khi đôi công, xét thêm tối đa 2 giây chuyển động bóng và cổ tay, dừng khi bóng nằm yên. Phần đệm trước khi giao không cộng vào Play.
+
+**Bản `191325_review`.** Loại 6 event, giữ 68 pha trước lọc giao lại và 67 sau lọc, 11 Highlight. Mốc cắt của 59 event khác giữ nguyên, gồm cả đoạn khởi động đầu video. Đã đối chiếu hình ảnh ở 8 pha chỉnh biên và giải mã toàn bộ file xuất. [Bảng đổi số event](workspace/ball/rallies/temp/HoHoangAnh_797ed9_to_191325_review.csv).
+
+| Event cũ | Event mới | Chỉnh sửa |
+|---|---|---|
+| 25, 51 | 22, 47 | Nối thêm 1,2 và 2,1 giây cuối clip |
+| 27, 38, 39, 46, 53 | 24, 35, 36, 42, 49 | Khôi phục phần giao bóng |
+| 65 | 60 | Từ 24:28.725–24:31.375 thành 24:26.875–24:32.775 |
+
+92 kiểm thử tự động đã qua. Trong 5 trận cũ với cấu hình gần nhất, FQuang đổi cuối pha 49, 80, 109 và tăng từ 19 lên 21 Highlight. Một cấu hình Vinh cũ hơn (ngưỡng 6 giây) đổi cuối pha 68. Các trận đối chiếu giữ nguyên số pha và danh sách nghi giao lại. Vẫn cần kiểm chứng thêm trường hợp bóng bị che hẳn, bóng của bàn khác và thời lượng Play ước lượng.
+
 ## Chiều cao quan sát được khi đổi sân · 29/12/2026
 
 - [x] Experimental với hai vùng Players học riêng từng đầu bàn theo thời gian. Phân biệt thay đổi kéo dài với cúi giao, bị che, nghỉ hoặc người đi ngang. Giữ nguyên Classic và mốc Game 1 start.

@@ -9,7 +9,7 @@ from unittest.mock import patch
 import numpy as np
 
 from backend import auto_rally, ball, render
-from tracking.rally import intervals, players, segment, serve_lead_in
+from tracking.rally import intervals, players, refine_points, segment, serve_lead_in
 
 
 def fixture(n=120, serves=(10,72)):
@@ -23,6 +23,139 @@ def fixture(n=120, serves=(10,72)):
         flight[t+10:t+21]=True
     return (dict(video='test.mp4',start=92.,end=92.+n/10),
             (sides,sides.copy(),np.zeros((n,2)),flight,flight.copy(),flight.copy()))
+
+
+class PointReviewTests(unittest.TestCase):
+    def setUp(self):
+        self.cfg, self.inputs = fixture(100, ())
+        self.cfg.update(segmentation='experimental', corners=[[.3,.6],[.7,.6],[.6,.5],[.4,.5]],
+                        players=[[.12,.25,.38,.75],[.62,.25,.88,.75]])
+        self.near, self.far, self.xy, self.flying, self.cross, self.hit = self.inputs
+        self.xy[:] = np.nan
+        self.clip = dict(start=95.55, serve=96., finish=96.8, end=97.1,
+                         reason='serve', confidence='review', crossings=0, onsets=0)
+
+    def review(self):
+        return refine_points(self.cfg, self.inputs, [self.clip])
+
+    def flight(self, a, b):
+        self.xy[a:b,0] = np.linspace(.36,.64,b-a)
+        self.xy[a:b,1] = .55
+        self.flying[a:b] = self.cross[a:b] = True
+
+    def test_off_table_motion_and_an_isolated_peak_do_not_verify_a_serve(self):
+        self.xy[40:47] = np.column_stack([np.linspace(.1,.25,7),np.full(7,.4)])
+        self.flying[40:47] = True
+        self.hit[41] = True
+        self.xy[44] = [.52,.51]
+        self.assertEqual(self.review(), [])
+        self.flight(43,46)
+        self.assertEqual(self.review(), [self.clip])
+
+    def test_missing_data_and_short_duration_alone_do_not_remove_a_point(self):
+        self.assertEqual(self.review(), [self.clip])
+        self.flight(41,46)
+        self.assertEqual(self.review(), [self.clip])
+
+    def test_short_play_inside_long_clip_rechecks_serve_without_moving_cut(self):
+        self.clip.update(start=94., confidence='high')
+        self.far[1,21:30] = .8
+        self.flight(31,44)
+        self.hit[35] = True
+        event, = self.review()
+        self.assertEqual((event['start'], event['end']), (94., 97.1))
+        self.assertEqual((event['serve'], event['finish']), (94.9, 96.8))
+        self.assertEqual((event['crossings'], event['onsets']), (13, 1))
+        self.assertEqual(event['confidence'], 'review')
+
+    def test_flag_below_two_seconds_without_forcing_a_longer_point(self):
+        self.clip.update(start=94., confidence='high', finish=97.999, end=98.3)
+        self.assertEqual(self.review(), [dict(self.clip, confidence='review')])
+        self.clip['finish'] = 98.
+        self.assertEqual(self.review(), [self.clip])
+
+    def test_isolated_motion_during_prep_does_not_count_as_play(self):
+        self.clip.update(start=94.)
+        self.far[1,21:32] = .8
+        self.flight(25,26)
+        self.flight(32,44)
+        event, = self.review()
+        self.assertEqual(event['serve'], 95.)
+        self.assertEqual(event['crossings'], 12)
+
+    def test_very_short_seed_can_have_a_continuing_exchange(self):
+        self.flight(40,48)
+        self.near[0,48:58] = 0
+        self.far[2,53:55] = .85
+        self.flight(49,60)
+        event, = self.review()
+        self.assertEqual((event['serve'], event['finish']), (96., 98.2))
+        self.assertEqual(event['crossings'], 19)
+
+    def test_recover_late_seed_with_separate_preparation_and_play(self):
+        self.near[1,7:17] = .8
+        self.flight(17,28)
+        self.flight(29,42)
+        self.hit[24] = True
+        event, = self.review()
+        self.assertEqual((event['start'],event['serve']), (92.2,93.5))
+        self.assertEqual((event['crossings'],event['onsets']), (24,1))
+        self.assertEqual(self.clip['serve'], 96.)
+        self.assertEqual(event['finish'],self.clip['finish'])
+        self.cfg['highlight_seconds'] = 4
+        project = auto_rally.project_data(self.cfg, [event], 'short')
+        self.assertEqual(auto_rally.highlight_indices(project), [])
+
+    def test_respect_start_and_previous_end(self):
+        self.far[1,:10] = .7
+        self.flight(10,42)
+        event, = self.review()
+        self.assertEqual(event['start'], self.cfg['start'])
+        prev = dict(self.clip, start=92., serve=92.1, finish=92.4, end=92.7)
+        first, second = refine_points(self.cfg, self.inputs, [prev,self.clip])
+        self.assertEqual(second['start'],first['end'])
+
+    def test_no_backtracking_into_an_earlier_pass_or_without_a_stance(self):
+        self.flight(15,23)
+        self.flight(37,44)
+        self.near[1,5:15] = .8
+        self.assertEqual(self.review(), [self.clip])
+        self.near[1] = 0
+        self.flight(23,37)
+        self.assertEqual(self.review(), [self.clip])
+
+    def late_return(self):
+        self.clip.update(finish=98.,end=98.3)
+        self.flight(45,60)
+        self.near[0,60:72] = 0
+        self.far[2,65:67] = .85
+        self.flight(61,72)
+
+    def test_short_point_with_hidden_player_can_need_both_ends(self):
+        self.late_return()
+        self.far[1,12:20] = .8
+        self.flight(20,45)
+        event, = self.review()
+        self.assertLess(event['start'], self.clip['start'])
+        self.assertGreater(event['finish'], self.clip['finish'])
+        self.assertLessEqual(event['end'], self.cfg['end'])
+        later = dict(self.clip, start=99.2, serve=99.4, finish=99.7, end=100.)
+        first, second = refine_points(self.cfg, self.inputs, [self.clip, later])
+        self.assertLessEqual(first['end'], second['start'])
+        self.assertGreater(first['finish'], self.clip['finish'])
+        # A closer point leaves too little evidence to extend this one.
+        later.update(start=99.)
+        first, _ = refine_points(self.cfg, self.inputs, [self.clip, later])
+        self.assertEqual(first['finish'], self.clip['finish'])
+
+    def test_no_extension_for_a_single_swing_or_stopped_ball(self):
+        self.late_return()
+        self.far[2,65] = 0
+        self.assertEqual(self.review(), [self.clip])
+        self.far[2,65] = .8
+        self.xy[60:65] = [.45,.52]
+        self.flying[60:65] = self.cross[60:65] = False
+        self.assertEqual(self.review(), [self.clip])
 
 
 class ServeLeadInTests(unittest.TestCase):

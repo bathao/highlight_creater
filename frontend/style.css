@@ -986,7 +986,7 @@ input[type="range"] {
 #rallyDialog label { margin: 0; font-size: 13px; }
 #rallyDialog #rallyLetOption { display: flex; align-items: center; gap: 6px; margin-left: auto; cursor: pointer; }
 #rallyProjects #rallyOpenAll { grid-column: 1 / -1; }
-.rally-length.possible-let { color: #ffca77; }
+.rally-length.possible-let, .rally-length.short-play, #eventNav #reviewShort { color: #ffca77; }
 #rallyHeight, #rallyClose { margin-left: auto; width: auto; }
 .rally-detection { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; }
 #rallySegmentation { width: auto; font-size: 13px; padding: 6px 8px; }
@@ -1590,10 +1590,18 @@ input[type="range"] {
 }
 #eventNav input::-webkit-inner-spin-button { appearance: none; }
 #eventNav .btn { padding: 4px 9px; height: 29px; }
+#eventNav #reviewShort { white-space: nowrap; border-color: #785733; }
 #eventNav #eventNumber { border-color: #4666a5; color: #bcd5ff; }
 #moveHint { flex: 1; color: #84ddcd; text-align: center; font-weight: 600; }
 @container tools (min-width: 570px) {
   #moveHint:empty::before { content: "Drag ⠿ to reorder"; color: var(--dim); font-weight: 400; }
+}
+@container tools (max-width: 670px) {
+  #reviewShort:not([hidden]) + #moveHint:empty::before { content: none; }
+}
+@container tools (max-width: 460px) {
+  #eventNav { flex-wrap: wrap; }
+  #eventNav #reviewShort { order: 1; width: 100%; }
 }
 #moveEvent:enabled { background: #2a56c8; }
 .clips-table tr[aria-current] { background: #203455; }

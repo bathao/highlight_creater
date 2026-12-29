@@ -1770,6 +1770,19 @@ function reviewEvent(index) {
 }
 $("prevEvent").onclick = () => reviewEvent(selectedIndex() - 1);
 $("nextEvent").onclick = () => reviewEvent(selectedIndex() + 1);
+
+function isShortPlay(clip) {
+  return Number.isFinite(clip.rally?.duration) && clip.rally.duration < 2;
+}
+
+$("reviewShort").onclick = () => {
+  const current = selectedIndex();
+  for (let step = 1; step <= clips.length; step++) {
+    const index = (current + step) % clips.length;
+    if (isShortPlay(clips[index])) return reviewEvent(index);
+  }
+};
+
 for (const input of [eventNumber, eventTarget]) {
   input.onfocus = () => {
     if (pvMode) els.player.pause();
@@ -1820,6 +1833,9 @@ function renderClipsTable() {
   clearDrag();
   window.ballTrail?.refresh();
   els.clipCount.textContent = clips.length;
+  const shortCount = clips.filter(isShortPlay).length;
+  $("reviewShort").hidden = !shortCount;
+  $("shortCount").textContent = shortCount;
   dock.classList.toggle("empty", !clips.length);
   $("clearClips").disabled = !clips.length;
   if (!clips.length) {
@@ -1835,6 +1851,8 @@ function renderClipsTable() {
     tr.dataset.id = c.id;
     const checked = c.slowmo === false ? "" : "checked";
     const srcVideo = c.video || "";
+    const short = isShortPlay(c);
+    const check = short || c.rally?.confidence === "review";
     tr.innerHTML = `
       <td class="cell-num"><span class="drag-grip" title="Drag to reorder">⠿</span><span class="num">${idx + 1}</span></td>
       <td class="cell-check">
@@ -1846,7 +1864,7 @@ function renderClipsTable() {
       <td><input class="t-input" data-id="${c.id}" data-field="end" aria-label="Event ${idx+1} end" value="${fmt(c.end)}" /></td>
       <td class="dur"><span>${(c.end - c.start).toFixed(1)}s</span>${c.rally?.serve_review?.review==="possible_let" ?
         `<small class="rally-length possible-let" title="Possible re-serve · Play ${Number(c.rally.duration).toFixed(2)}s">Possible let</small>` : c.rally ?
-        `<small class="rally-length" title="Estimated play on source · ${fmt(+c.rally.serve)} – ${fmt(+c.rally.finish)} · excludes padding${c.rally.confidence==="review"?" · Check boundaries":""}">Play ${Number(c.rally.duration).toFixed(2)}s${c.rally.confidence==="review"?" *":""}</small>` : ""}</td>
+        `<small class="rally-length${short ? " short-play" : ""}" title="Estimated play on source · ${fmt(+c.rally.serve)} – ${fmt(+c.rally.finish)} · excludes padding${check ? " · Check boundaries" : ""}">Play ${Number(c.rally.duration).toFixed(2)}s${check ? " *" : ""}</small>` : ""}</td>
       <td class="actions">
         <button data-act="preview" data-id="${c.id}" title="Preview event">▶</button>
         <button data-act="up" data-id="${c.id}" title="Move up">↑</button>
