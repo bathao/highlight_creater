@@ -3643,26 +3643,29 @@ async function exportFullSource() {
   }
 }
 
-function chooseHighlightExport(info, trackingInfo, includeFull = false) {
+function chooseHighlightExport(info, trackingInfo, analyze = false) {
   const dialog = $("highlightExport");
+  $("highlightExportTitle").textContent = analyze ? "Analyze & Export" : "Export highlight video";
   $("highlightExportInfo").textContent = info;
   $("highlightTrackInfo").textContent = trackingInfo;
-  for (const button of dialog.querySelectorAll(".export-choice")) {
-    const files = (button.value === "both" ? 2 : 1) + Number(includeFull);
-    button.querySelector("span").textContent = files === 1 ? "1 file" : `${files} files`;
-  }
+  const full = dialog.querySelector('[value="full"]');
+  const clean = dialog.querySelector('[value="clean"]');
+  full.hidden = !analyze;
+  clean.hidden = analyze;
+  const first = analyze ? full : clean;
   dialog.returnValue = "";
   return new Promise(resolve => {
     dialog.addEventListener("close", () => {
       const choice = dialog.returnValue;
-      resolve(["clean","tracked","both"].includes(choice) ? choice : "cancel");
+      resolve([first.value,"tracked","both"].includes(choice) ? choice : "cancel");
     }, {once:true});
     dialog.showModal();
+    first.focus();
   });
 }
 
 function highlightTracking(choice, setup) {
-  if (choice === "clean") return undefined;
+  if (choice === "clean" || choice === "full") return undefined;
   const {color, width, opacity, ms} = setup?.ball_track || {};
   return {
     video: setup?.video, area: setup?.area, corners: setup?.corners,

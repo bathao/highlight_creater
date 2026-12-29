@@ -583,6 +583,9 @@
       <button value="cancel" class="btn small ghost" aria-label="Cancel export">✕</button>
     </div>
     <p id="highlightExportInfo"></p>
+    <button value="full" class="export-choice" hidden>
+      <strong>Full Rallies</strong><span>1 file</span><small>All detected rallies, without a ball trail.</small>
+    </button>
     <button value="clean" class="export-choice" autofocus>
       <strong>Standard video</strong><span>1 file</span><small>Export without a ball trail.</small>
     </button>
@@ -590,7 +593,7 @@
       <strong>Highlight + Ball Track</strong><span>1 file</span><small>Export only the video with a ball trail.</small>
     </button>
     <button value="both" class="export-choice">
-      <strong>Both versions</strong><span>2 files</span><small>Save separate videos with and without the trail.</small>
+      <strong>Both</strong><span>2 files</span><small>Raw Highlight and Highlight + Ball Track.</small>
     </button>
     <p id="highlightTrackInfo"></p>
   </form>
@@ -631,8 +634,6 @@
   </div>
   <small id="rallyHelp" role="status"></small>
   <div class="rally-line">
-    <strong>Full Rallies</strong>
-    <span>+</span>
     <label for="rallyThreshold"><strong>Highlight</strong> · rallies longer than</label>
     <input id="rallyThreshold" type="number" min="0" step="any" value="8" required aria-describedby="rallyThresholdHint">
     <span>sec</span>

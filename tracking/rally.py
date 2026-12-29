@@ -111,14 +111,23 @@ def body(row):
     return np.array([visible,ready,swing*visible,wide*visible])
 
 
-def evidence(cfg, cache):
-    poses, balls, sound = read_data(cfg,cache)
-    picked = players(cfg,poses)
-    body_a, body_b = [body(picked[:,k]) for k in (0,1)]
+def table_geometry(cfg):
     a,b,c,d = np.array(cfg['corners'])
     centre = (a+b+c+d)/4
     span = max(.08,np.ptp([a[0],b[0],c[0],d[0]]))
     depth = max(.02,np.ptp([a[1],b[1],c[1],d[1]]))
+    return centre, span, depth
+
+
+def near_table(xy, centre, span, depth):
+    return (np.abs(xy[:,0]-centre[0])<span*.49)&(np.abs(xy[:,1]-centre[1])<.58*depth+.055)
+
+
+def evidence(cfg, cache):
+    poses, balls, sound = read_data(cfg,cache)
+    picked = players(cfg,poses)
+    body_a, body_b = [body(picked[:,k]) for k in (0,1)]
+    centre, span, depth = table_geometry(cfg)
     xy = np.full((len(balls),2),np.nan)
     for i,hits in enumerate(balls):
         possible = [(x,y,c) for x,y,c in hits if c>=.25 and
@@ -129,10 +138,43 @@ def evidence(cfg, cache):
     delta = np.diff(xy,axis=0,prepend=np.nan)
     dist = np.linalg.norm(delta,axis=1)/span
     flying = (dist>.047)&(dist<.88)
-    near = (np.abs(xy[:,0]-centre[0])<span*.49)&(np.abs(xy[:,1]-centre[1])<.58*depth+.055)
+    near = near_table(xy, centre, span, depth)
     cross = flying & near & (np.abs(delta[:,0])>span*.035)
     hit = (sound>1.8).astype(float)
     return body_a,body_b,xy,flying,cross,hit
+
+
+def recover_return(cfg, inputs, obscured, finish, limit):
+    """Recheck a trimmed ending without opening a point or moving the next cut."""
+    A, B, xy, flying, cross, hit = inputs
+    stop = min(finish + 9, limit)
+    if stop <= finish + 3 or not flying[max(0, finish-2):finish+1].any():
+        return finish
+
+    # The receiving player's wrist can be clear while mutual readiness is zero.
+    # Require a nearby impact and substantial ball travel around that swing.
+    # Allow one missing ball sample, but reject slow rolls and distant tables.
+    for k in range(finish + 3, stop):
+        if (max(A[2,k], B[2,k]) < .60 or not obscured[finish:k+1].any()
+                or not hit[k-1:min(k+2, limit)].any()):
+            continue
+        window = xy[max(finish+1, k-2):min(stop, k+3)]
+        centre, span, depth = table_geometry(cfg)
+        seen = np.flatnonzero(near_table(window, centre, span, depth))
+        travel = np.linalg.norm(np.diff(window[seen], axis=0), axis=1) / span
+        if not ((np.diff(seen) <= 2) & (travel > .15) & (travel < .88)).any():
+            continue
+
+        # Retain the stroke and follow-through. Multiple crossings in quick
+        # succession can sustain more returns even with one player obscured.
+        end = min(k + 4, limit)
+        for j in range(k+1, limit):
+            if j > end + 2:
+                break
+            if cross[j] and cross[max(k, j-2):min(limit, j+3)].sum() >= 2:
+                end = max(end, min(j + 3, limit))
+        return end
+    return finish
 
 
 def segment(cfg, inputs):
@@ -154,7 +196,8 @@ def segment(cfg, inputs):
     activity = ((smooth(exchange,3)>.22) & active) | (
         (motion>.26) & (ready>.17) & ((smooth(hit,4)>.10) | (smooth(flying,4)>.20)))
     pause_evidence = ~exchange
-    if cfg.get('segmentation') == 'experimental':
+    experimental = cfg.get('segmentation') == 'experimental'
+    if experimental:
         # Missing poses alone cannot establish a pause before a new serve.
         # Only bridge an existing rally if the ball keeps moving and normal
         # activity resumes within 1.5 s. Never use a bridge to start a rally.
@@ -228,6 +271,10 @@ def segment(cfg, inputs):
         detected = np.flatnonzero(flying[a:b])
         if len(detected):
             b = min(b,a+int(detected[-1])+3)
+        if experimental:
+            # Reserve the next serve's lead-in (.45 s) and this point's tail (.30 s).
+            limit = spans[i+1][0] - 8 if i+1 < len(spans) else n
+            b = recover_return(cfg, inputs, obscured, b, limit)
         serve = round(cfg['start']+a/HZ,3)
         finish = round(min(cfg['end'],cfg['start']+b/HZ),3)
         lower = output[-1]['end'] if output else cfg['start']

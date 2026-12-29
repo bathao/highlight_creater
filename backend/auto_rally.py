@@ -141,19 +141,23 @@ def run(job, cfg, projects, look=None):
             ball.LOCK.release()
         seconds = cfg.get('highlight_seconds', DEFAULT_HIGHLIGHT_SECONDS)
         job.highlight_indices = highlight_indices(project)
-        clips = [render.Clip(c['start'],c['end'],False,job.video_path,
-                             brightness=c['brightness'],color=c['color']) for c in project['clips']]
-        label = str(float(seconds)).removesuffix('.0').replace('.', 'p')
-        child = render.RenderJob(job.job_id,job.video_path,clips,.5,0,'','','',
-                                 output_basename=f'Full_Rallies_{stem}_{suffix}',
-                                 highlight_basename=f'Highlight_over_{label}s_{stem}_{suffix}',
-                                 highlight_indices=[] if cfg.get("tracked_only") else job.highlight_indices,
-                                 out_height=job.out_height,cancel=job.cancel)
-        count = len(job.highlight_indices)
-        summary = f'Highlight · {count} over {seconds:g}s' if count else f'No rallies over {seconds:g}s'
-        selected = [clips[i] for i in job.highlight_indices]
+        full = cfg.get('output_mode', 'full') == 'full'
         mode = 'Experimental · ' if experimental else ''
-        export_videos(job, child, selected, cfg, f'{mode}Full Rallies · {len(clips)} · {summary}', 78)
+        if not full and not job.highlight_indices:
+            job.message = f'{mode}No rallies over {seconds:g}s. Project saved. No video exported.'
+            job.percent = 100
+            job.stage = job.status = 'done'
+            return
+        cuts = project['clips'] if full else [project['clips'][i] for i in job.highlight_indices]
+        clips = [render.Clip(c['start'],c['end'],False,job.video_path,
+                             brightness=c['brightness'],color=c['color']) for c in cuts]
+        label = str(float(seconds)).removesuffix('.0').replace('.', 'p')
+        base = 'Full_Rallies' if full else f'Highlight_over_{label}s'
+        child = render.RenderJob(job.job_id,job.video_path,clips,.5,0,'','','',
+                                 output_basename=f'{base}_{stem}_{suffix}',
+                                 out_height=job.out_height,cancel=job.cancel)
+        summary = f'Full Rallies · {len(clips)}' if full else f'Highlight · {len(clips)} over {seconds:g}s'
+        export_videos(job, child, clips, cfg, mode + summary, 78)
     except Exception as exc:
         _failed(job, exc)
 
@@ -235,26 +239,25 @@ def export_videos(job, clean, selected, cfg, summary, start=0):
     """Publish clean files first. Render trails from the same original cuts and look."""
     try:
         job.status = 'running'
-        full = bool(clean.highlight_basename)
-        tracked = bool(selected and cfg.get('ball_track') is not None)
-        tracked_only = cfg.get('tracked_only', False)
+        mode = cfg.get('output_mode', 'full')
+        full = mode == 'full'
         clean_end = start
-        if full or not tracked_only:
-            clean_end = start + (100-start)*.4 if tracked else 100
+        if mode != 'tracked':
+            clean_end = start + (100-start)*.4 if not full else 100
             job.stage = 'export'
             _render(job, clean, 'Full Rallies' if full else 'Highlight', start, clean_end)
             job.output_file = clean.output_file
-            job.highlight_file = clean.highlight_file if full else clean.output_file
+            job.highlight_file = '' if full else clean.output_file
             if clean.status != 'done':
                 raise RuntimeError(clean.error or 'Export interrupted')
-        if tracked:
+        if not full:
             if job.cancel.is_set():
                 raise RuntimeError('Cancelled')
             track_end = start + (100-start)*.8
             clips = _tracked_clips(job, selected, cfg, clean_end, track_end)
             if job.cancel.is_set():
                 raise RuntimeError('Cancelled')
-            base = clean.highlight_basename or clean.tournament
+            base = clean.output_basename or clean.tournament
             child = replace(clean, clips=clips, highlight_indices=[], highlight_basename='',
                             output_basename='Highlight_BallTrack_' + base.removeprefix('Highlight_'),
                             output_file='', highlight_file='', status='pending', percent=0,
@@ -264,7 +267,7 @@ def export_videos(job, clean, selected, cfg, summary, start=0):
             if child.status != 'done':
                 raise RuntimeError(child.error or 'Export interrupted')
             job.tracked_highlight_file = child.output_file
-            if tracked_only and not full:
+            if mode == 'tracked':
                 job.output_file = child.output_file
             summary += f' · Ball Track {sum(bool(c.trail) for c in clips)}/{len(clips)}'
         job.percent = 100

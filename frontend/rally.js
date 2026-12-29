@@ -239,10 +239,10 @@ window.autoRally = (() => {
       const segmentation=detection.value;
       const choice=await chooseHighlightExport(
         quick ? "Uses existing rally cuts. To change detection, choose Analyze & Export." :
-          `${detection.selectedOptions[0].textContent} detection · Full Rallies included. Highlights require qualifying rallies.`,
+          `${detection.selectedOptions[0].textContent} detection · Highlights include only rallies over ${threshold.valueAsNumber}s.`,
         "BallTrack uses the playing area and table marked in Auto Rally.", !quick);
       if (choice==="cancel" || !dialog.open) return;
-      if (choice!=="clean" && (!cfg.area || cfg.corners.length!==4)) {
+      if (["tracked","both"].includes(choice) && (!cfg.area || cfg.corners.length!==4)) {
         throw new Error("Select the playing area and four table corners for BallTrack.");
       }
       if (brightnessAuto && !sourceMode[cfg.video]) {
@@ -281,7 +281,7 @@ window.autoRally = (() => {
         rally_tracking:tracking,
         clips:chosen.map(({start,end})=>({start,end,slowmo:false,...look}))
       } : {
-        ...cfg, segmentation, tracked_only:choice==="tracked", look:{...look,brightness_all:brightnessAll,brightness_auto:brightnessAuto,
+        ...cfg, segmentation, output_mode:choice, look:{...look,brightness_all:brightnessAll,brightness_auto:brightnessAuto,
                       frame_stats:stats,source_mode:mode}
       };
       const data=await api(quick?"/api/render":"/api/auto-rally",{method:"POST",headers:{"Content-Type":"application/json"},

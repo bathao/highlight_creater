@@ -69,31 +69,94 @@ class ExperimentalSegmentationTests(unittest.TestCase):
         self.assertEqual(len(classic), 2)
         self.assertEqual(segment(dict(cfg, segmentation='experimental'), signals), classic)
 
+    def late_return(self, n=120, serves=(10, 72)):
+        cfg, signals = fixture(n, serves)
+        cfg.update(segmentation='experimental',
+                   corners=[[.4,.55],[.6,.55],[.6,.45],[.4,.45]])
+        a, b, xy, _, _, hit = signals
+        # The original finish is bin 32. Both poses vanish, then only the
+        # receiver recovers. Two ball observations straddle a missing sample.
+        a[0, 33:40] = 0
+        b[0, 34:37] = 0
+        b[2, 37] = .75
+        hit[38] = True
+        xy[:] = np.nan
+        xy[35], xy[37] = [.53, .54], [.52, .49]
+        return cfg, signals
+
+    def test_single_receiver_can_finish_a_return_after_occlusion(self):
+        cfg, signals = self.late_return()
+        classic = segment(dict(cfg, segmentation='classic'), signals)
+        cuts = segment(cfg, signals)
+        self.assertEqual(classic[0]['end'], 95.5)
+        self.assertEqual(cuts[0]['finish'], 96.1)
+        self.assertEqual(cuts[0]['end'], 96.4)
+        self.assertEqual(cuts[0]['start'], classic[0]['start'])
+        self.assertEqual(cuts[1:], classic[1:])
+        self.assertEqual(cuts, segment(cfg, (signals[1], signals[0], *signals[2:])))
+
+    def test_return_requires_correlated_evidence(self):
+        for case in ('visible', 'silent', 'no swing', 'one sample', 'roll', 'other table'):
+            with self.subTest(case=case):
+                cfg, signals = self.late_return()
+                a, b, xy, _, _, hit = signals
+                if case == 'visible':
+                    a[0] = b[0] = 1
+                elif case == 'silent':
+                    hit[38] = False
+                elif case == 'no swing':
+                    b[2, 37] = 0
+                elif case == 'one sample':
+                    xy[35] = np.nan
+                elif case == 'roll':
+                    xy[35] = [.53, .49]
+                else:
+                    xy[:, 0] -= .25
+                self.assertEqual(segment(cfg, signals),
+                                 segment(dict(cfg, segmentation='classic'), signals))
+
+    def test_repeated_crossings_extend_return_but_preserve_next_serve(self):
+        cfg, signals = self.late_return()
+        signals[0][0, 40:60] = 0  # One player stays hidden through the exchange.
+        flying, cross = signals[3:5]
+        flying[40:44] = cross[40:44] = True
+        flying[50] = cross[50] = True
+        self.assertEqual(segment(cfg, signals)[0]['finish'], 96.6)
+        # Keep the next clip's full lead-in even if crossings persist.
+        flying[44:74] = cross[44:74] = True
+        classic = segment(dict(cfg, segmentation='classic'), signals)
+        cuts = segment(cfg, signals)
+        self.assertEqual(len(cuts), 2)
+        self.assertEqual(cuts[1], classic[1])
+        self.assertEqual(cuts[0]['end'], 99.4)
+        self.assertLessEqual(cuts[0]['end'], cuts[1]['start'])
+
+    def test_recovered_return_stops_at_source_end(self):
+        cfg, signals = self.late_return(n=40, serves=(10,))
+        cut, = segment(cfg, signals)
+        self.assertEqual(cut['end'], cfg['end'])
+        self.assertLessEqual(cut['finish'], cut['end'])
+
 
 class TrackedHighlightTests(unittest.TestCase):
     def setUp(self):
         self.job = render.RenderJob('track', Path('source.mp4'), [], .5, 0, '', '', '', out_height=720)
         self.clips = [render.Clip(i, i+1, False, self.job.video_path, brightness=20,
                                   color={'gamma':1.1}) for i in (0, 2, 4)]
-        self.clean = render.RenderJob('track', self.job.video_path, self.clips, .5, 0, '', '', '',
-                                      highlight_basename='Highlight_over_5s', highlight_indices=[0,2],
+        self.clean = render.RenderJob('track', self.job.video_path, self.clips[::2], .5, 0, '', '', '',
+                                      output_basename='Highlight_over_5s',
                                       out_height=720, cancel=self.job.cancel)
-        self.cfg = dict(video='source.mp4', ball_track={'width':8}, area=(0.,0.,.9,1.),
+        self.cfg = dict(video='source.mp4', output_mode='both', ball_track={'width':8}, area=(0.,0.,.9,1.),
                         corners=[(.2,.45),(.7,.45),(.7,.65),(.2,.65)], end=10.)
         self.data = {'points':[[.1,.2,.5,1,0],[.2,.3,.5,1,0]]}
 
     def finish(self, child):
         child.status = 'done'
-        if child.highlight_basename:
-            child.output_file = 'Full.mp4'
-            child.highlight_file = 'Highlight.mp4' if child.highlight_indices else ''
-        else:
-            child.output_file = child.output_basename+'.mp4'
+        child.output_file = child.output_basename+'.mp4'
 
     def export(self):
-        selected = [self.clips[i] for i in self.clean.highlight_indices]
         with patch.object(render, 'run_job', side_effect=self.finish) as render_job:
-            auto_rally.export_videos(self.job, self.clean, selected, self.cfg, 'Full + Highlight', 78)
+            auto_rally.export_videos(self.job, self.clean, self.clean.clips, self.cfg, 'Highlight', 78)
         return render_job
 
     def test_tracks_only_selected_and_keeps_missed_rallies(self):
@@ -129,9 +192,7 @@ class TrackedHighlightTests(unittest.TestCase):
         self.assertIsNone(second.trail)
 
     def test_tracked_only_editor_keeps_edit_and_skips_plain_video(self):
-        self.cfg['tracked_only'] = True
-        self.clean.highlight_basename = ''
-        self.clean.highlight_indices = []
+        self.cfg['output_mode'] = 'tracked'
         self.clean.intro_seconds = 3
         self.clean.slow_ratio = .35
         self.clips[0].slowmo = True
@@ -146,32 +207,59 @@ class TrackedHighlightTests(unittest.TestCase):
         self.assertFalse(self.job.highlight_file)
         self.assertEqual(self.job.output_file, self.job.tracked_highlight_file)
 
-    def test_tracked_only_analysis_keeps_full_rallies(self):
-        self.cfg['tracked_only'] = True
-        self.clean.highlight_indices = []
-        with patch.object(ball, 'track_ranges', return_value=['a']), patch.object(
-                ball, 'load', return_value=self.data), patch.object(render, 'run_job', side_effect=self.finish) as export:
-            auto_rally.export_videos(self.job, self.clean, self.clips[:1], self.cfg, 'Full + Highlight', 78)
-        self.assertEqual(self.job.status, 'done', self.job.error)
-        self.assertEqual(export.call_count, 2)
-        self.assertEqual(self.job.output_file, 'Full.mp4')
-        self.assertFalse(self.job.highlight_file)
-        self.assertTrue(self.job.tracked_highlight_file)
-
-    def test_no_qualifiers_skip_tracking(self):
-        self.clean.highlight_indices = []
-        with patch.object(ball, 'track_ranges') as track:
-            self.assertEqual(self.export().call_count, 1)
-        track.assert_not_called()
-        self.assertEqual(self.job.status, 'done')
-        self.assertFalse(self.job.tracked_highlight_file)
+    def test_analysis_renders_only_the_requested_videos(self):
+        events = [dict(start=i, end=i+length, serve=i, finish=i+length,
+                       confidence='high', reason='serve', crossings=8, onsets=4)
+                  for i, length in [(0, 7), (10, 5), (20, 6)]]
+        cases = [
+            ('full', 5, ['Full_Rallies'], [0,10,20]),
+            ('tracked', 5, ['Highlight_BallTrack_over_5s'], [0,20]),
+            ('both', 5, ['Highlight_over_5s','Highlight_BallTrack_over_5s'], [0,20]),
+            ('full', 7, ['Full_Rallies'], [0,10,20]),
+            ('tracked', 7, [], []),
+            ('both', 7, [], []),
+        ]
+        for mode, threshold, names, starts in cases:
+            with self.subTest(mode=mode, threshold=threshold), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                projects = root/'projects'
+                projects.mkdir()
+                cfg = dict(self.cfg, start=0., end=30., output_mode=mode, highlight_seconds=threshold)
+                job = render.RenderJob('test', self.job.video_path, [], .5, 0, '', '', '')
+                with (
+                    patch.object(auto_rally, 'ROOT', root),
+                    patch.object(auto_rally, 'cache_dir', return_value=root),
+                    patch.object(auto_rally, 'detect', return_value=events),
+                    patch.object(ball, 'LOCK'),
+                    patch.object(auto_rally, '_tracked_clips', side_effect=lambda job, clips, *args: clips) as track,
+                    patch.object(render, 'run_job', side_effect=self.finish) as export,
+                ):
+                    auto_rally.run(job,cfg,projects)
+                self.assertEqual(job.status, 'done', job.error)
+                self.assertEqual(job.rally_count, 3)
+                self.assertEqual(job.highlight_indices, [0,2] if threshold==5 else [])
+                self.assertTrue((projects/(job.rally_project+'.json')).exists())
+                self.assertEqual(export.call_count, len(names))
+                self.assertEqual(track.called, bool(names) and mode!='full')
+                if track.called:
+                    self.assertEqual([c.start for c in track.call_args.args[1]], starts)
+                for name, call in zip(names, export.call_args_list, strict=True):
+                    child = call.args[0]
+                    self.assertTrue(child.output_basename.startswith(name+'_'))
+                    self.assertFalse(child.highlight_indices)
+                    self.assertEqual([c.start for c in child.clips], starts)
+                self.assertEqual(bool(job.output_file), bool(names))
+                self.assertEqual(bool(job.highlight_file), mode=='both' and bool(names))
+                self.assertEqual(bool(job.tracked_highlight_file), mode!='full' and bool(names))
+                if not names:
+                    self.assertIn('No video exported', job.message)
 
     def test_tracking_failure_preserves_clean_exports(self):
         with patch.object(ball, 'track_ranges', return_value=[None,None]):
             self.assertEqual(self.export().call_count, 1)
         self.assertEqual(self.job.status, 'error')
         self.assertIn('No reliable ball track', self.job.error)
-        self.assertEqual((self.job.output_file,self.job.highlight_file), ('Full.mp4','Highlight.mp4'))
+        self.assertEqual((self.job.output_file,self.job.highlight_file), ('Highlight_over_5s.mp4','Highlight_over_5s.mp4'))
         self.assertFalse(self.job.tracked_highlight_file)
         self.assertFalse(ball.LOCK.locked())
 
@@ -182,13 +270,13 @@ class TrackedHighlightTests(unittest.TestCase):
         with patch.object(ball, 'track_ranges', side_effect=cancel):
             self.assertEqual(self.export().call_count, 1)
         self.assertEqual(self.job.status, 'cancelled')
-        self.assertEqual(self.job.highlight_file, 'Highlight.mp4')
+        self.assertEqual(self.job.highlight_file, 'Highlight_over_5s.mp4')
         self.assertFalse(self.job.tracked_highlight_file)
         self.assertFalse(ball.LOCK.locked())
 
 
 class RallyTests(unittest.TestCase):
-    def test_brightness_survives_project_and_dual_export(self):
+    def test_brightness_survives_project_and_full_export(self):
         cfg,features=fixture()
         events=segment(cfg,features)
         cfg['highlight_seconds']=0
@@ -217,7 +305,8 @@ class RallyTests(unittest.TestCase):
             self.assertEqual(saved['source_modes'],{cfg['video']:'auto'})
             self.assertEqual(saved['source_stats'],{cfg['video']:stats})
             child=export.call_args.args[0]
-            self.assertEqual(child.highlight_indices,[0,1])
+            self.assertEqual(job.highlight_indices,[0,1])
+            self.assertFalse(child.highlight_indices)
             self.assertEqual(len(child.clips),2)
             for clip,data in zip(child.clips,saved['clips'],strict=True):
                 self.assertEqual(clip.brightness,data['brightness'])

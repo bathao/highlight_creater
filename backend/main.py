@@ -618,6 +618,7 @@ def _source_track(key, source, duration, area):
 
 class RallySetup(TableCalibration):
     segmentation: Literal["classic", "experimental"] = "classic"
+    output_mode: Optional[Literal["full", "tracked", "both"]] = None
     tracked_only: bool = False
     ball_track: Optional[TrailStyle] = None
     video: str
@@ -651,12 +652,16 @@ def start_rally(req: RallySetup):
         raise HTTPException(400, "Set game 1 start and choose a frame within the match.")
     if req.out_height not in (0,720,1080,1440,2160) or len(req.players) not in (0,2):
         raise HTTPException(400, "Check the output size and optional player zones.")
-    if req.tracked_only and not req.ball_track:
-        raise HTTPException(400, "Ball Track settings are missing.")
     _validate_rally_geometry(req, info, req.players)
-    cfg = req.model_dump(exclude={"look"})
+    # Older tabs express the choice through tracked_only and the trail style.
+    mode = req.output_mode
+    if mode is None:
+        mode = "tracked" if req.tracked_only else ("both" if req.ball_track else "full")
+    cfg = req.model_dump(exclude={"look", "tracked_only"})
+    cfg['output_mode'] = mode
+    cfg['ball_track'] = None if mode == 'full' else (req.ball_track or TrailStyle()).model_dump()
     cfg.update(video=source.as_posix(),end=info['duration'],fps=info['fps'],has_audio=info['has_audio'])
-    cfg['track_key'] = (None if req.ball_track else
+    cfg['track_key'] = (None if mode != 'full' else
                         _source_track(req.track_key, source, info['duration'], req.area))
     if not ball.PYTHON.exists() or not (ball.STORE/'models'/'yolo26s-pose.pt').exists():
         raise HTTPException(400, "Run setup-rally.bat first.")
@@ -1059,6 +1064,7 @@ async def start_render(req: RenderRequest) -> JSONResponse:
     if req.rally_tracking:
         settings = req.rally_tracking
         cfg = settings.model_dump()
+        cfg['output_mode'] = 'tracked' if settings.tracked_only else 'both'
         if bool(settings.area) != bool(settings.corners):
             raise HTTPException(400, "Select both the playing area and the table in Auto Rally.")
         sources = {c.video_path: None for c in clips}

@@ -1,5 +1,10 @@
 # TODO — Highlight Creator
 
+## 2026-12-29 · Auto Rally Experimental
+
+- [ ] Fix player selection when seated scorekeepers overlap the two marked zones. Follow the [implementation and review checklist](AUTO_RALLY_PLAN.md#nhan-dien-vdv) for pose, motion and adaptive shirt color across shirt changes and end switches.
+- [ ] Verify the DuongChiThanh match against source footage, compare FQuang and Vinh cuts, and confirm Classic remains unchanged.
+
 ## 2026-12-26 · Auto Rally beta review
 
 - [ ] Review the [QVinh exports](AUTO_RALLY_PLAN.md#kiem-tra-qvinh) against the source starting at 01:32. Check for missed serves, premature endings, merged points and retained breaks. Event #93 is flagged for review at 22:21.1–22:23.5 on the source.

@@ -2,11 +2,48 @@
 
 **26/12/2026 · Bản beta đã chạy trọn trận QVinh.** Phạm vi là đánh đơn, một file gốc, camera cố định bên hông hoặc xéo từ phía sau người chơi. Toàn bộ phân tích và xuất video chạy trên máy. Các mục 1–6 bên dưới ghi lại thiết kế và mục tiêu kiểm chứng, bao gồm cả những phần còn phải thử thêm.
 
+<a id="nhan-dien-vdv"></a>
+## Việc cần làm · Nhận diện đúng hai VĐV trong Experimental · 29/12/2026
+
+**Đã xác minh lỗi. Chưa triển khai thuật toán mới.** Mục tiêu là theo đúng hai người đang thi đấu tại bàn đã chọn, kể cả khi họ rời vùng đã vẽ, đổi sân hoặc thay áo. Giữ nguyên Classic để đối chiếu và quay lại khi cần.
+
+### Lỗi trên trận Dương Chí Thành
+
+Hai lần phân tích `1128_DuongChiThanh_3-1.MP4` (project `752733` và `777463`, bắt đầu lúc 03:30.184) đều lưu đủ hai vùng **Players**. Trong `tracking/rally.py`, hàm `players()` ưu tiên người ở gần tâm vùng và vị trí đã chọn trước đó. Khi VĐV di chuyển ra ngoài, người ghi điểm có thể được chọn liên tiếp. Điểm sẵn sàng chung cao nhất chỉ đạt 0,458, dưới ngưỡng 0,49 để xác nhận giao bóng. Cả hai pha tìm được đều dựa vào đường bóng.
+
+| Thử nghiệm trên cùng dữ liệu | Số rally |
+|---|---:|
+| Classic và Experimental hiện tại | 2 mỗi chế độ |
+| Chỉ nhận người nằm trong vùng đã vẽ | 28 |
+| Lọc theo vị trí mép dưới khung người, điều chỉnh riêng cho góc quay này | 72 |
+
+**72 là kết quả mô phỏng chưa được duyệt.** Cần đối chiếu với video gốc để đếm pha thật, pha bị bỏ sót và pha nhận nhầm. [Xem các khung hình đối chiếu tại 08:42, 16:40 và 25:21](workspace/ball/rallies/temp/DuongChiThanh_player_check_777463.mp4). Khung đỏ là lựa chọn hiện tại, khung xanh là lựa chọn thử nghiệm.
+
+### Thứ tự triển khai
+
+- [ ] **Khởi tạo từ hai vùng Players.** Tại `setup_frame`, chọn người phù hợp ở mỗi đầu bàn. Ước lượng chiều cao, vị trí chân và lấy mẫu màu áo từ phần thân giữa vai và hông trên video gốc. Nếu bị che, tìm mẫu rõ ở các khung lân cận. Giữ cách chọn tự động khi người dùng bỏ qua Players.
+- [ ] **Theo dõi qua nhiều khung hình.** Kết hợp vị trí so với bàn, chiều cao theo góc nhìn, di chuyển chân, động tác đánh bóng và vị trí trước đó. Giảm ưu tiên người ngồi cố định lâu, kể cả khi họ ở trong vùng đã vẽ. Phân biệt người ghi điểm với VĐV đang cúi thấp chờ giao bóng.
+- [ ] **Dùng màu áo ngay từ đầu.** Ưu tiên màu áo khi mẫu rõ và dễ phân biệt. Giảm trọng số khi hai áo giống nhau, ánh sáng đổi hoặc phần thân bị che. Giữ mẫu suốt trận nếu vẫn phù hợp, không tự xóa theo thời gian hoặc số set.
+- [ ] **Cập nhật mẫu an toàn.** Chỉ học thêm màu khi vị trí, tư thế và chuyển động cùng xác nhận VĐV qua nhiều khung hình. Tạm dừng cập nhật khi mất dấu hoặc có nhiều ứng viên. Tránh học nhầm màu áo người ghi điểm hay người ở bàn bên.
+- [ ] **Nhận lại người sau giờ nghỉ.** Khi đổi sân, thử ghép hai mẫu áo với hai đầu bàn theo cả hai cách. Nếu VĐV thay áo, giảm dần ảnh hưởng của mẫu cũ và xác nhận mẫu mới bằng các tín hiệu độc lập với màu. Cho phép đổi sân và thay áo cùng lúc.
+- [ ] **Tận dụng dữ liệu đã quét.** Trong `tracking/rally_worker.py`, lưu riêng mẫu màu theo từng người và khung hình. Bổ sung mẫu còn thiếu cho cache cũ, dùng lại dữ liệu tư thế, bóng và âm thanh. Đo thời gian chạy lần đầu và khi dùng lại cache.
+
+### Kiểm chứng trước khi chốt
+
+- [ ] Bổ sung kiểm thử trong `tests/test_rally.py` cho áo không đổi suốt trận, thay áo sau 1–2 set, đổi sân, áo trùng màu, che khuất, thiếu mẫu màu và người ngồi lọt vào vùng Players.
+- [ ] **Dương Chí Thành** dùng lại thiết lập `777463`. Xem đúng người tại ba mốc trên và kiểm tra từng set. So sánh khi bật và tắt tín hiệu màu áo để đo riêng hiệu quả của màu. Kiểm tra cả lúc bàn chính đã nghỉ nhưng bàn bên vẫn chơi.
+- [ ] **FQuang và Vinh** đối chiếu từng điểm cắt thay đổi với các mốc bên dưới. Kiểm tra kỹ Full Rallies #10, #18, #33, #41, #73, #113 của FQuang và Highlight #4, #5 của Vinh. Xác nhận Classic vẫn cho kết quả cũ.
+- [ ] Lưu project thử nghiệm riêng và video đối chiếu để người dùng duyệt. Giữ nguyên các project và video đã xuất.
+
 ## Thử nghiệm giữ pha khi mất dấu người chơi · 28/12/2026
 
 **Người dùng đã xác nhận Highlight #4 và #5 của trận Vinh được cắt đúng.** Thuật toán vẫn ở giai đoạn thử nghiệm. Trong **Auto Rally → Rally detection**, giao diện chọn **Experimental** ở lần đầu và ghi nhớ lựa chọn trên trình duyệt. Để quay lại thuật toán cũ, chọn **Classic** rồi bấm **Analyze & Export**. Mỗi lần phân tích tạo project riêng. Có thể mở lại project cũ ngay nếu cần đúng các điểm cắt trước đó. **Export Highlight…** luôn dùng các điểm cắt đang có.
 
-Ở chế độ Experimental, khi mất dấu tư thế, thuật toán chỉ dùng tín hiệu bóng đang bay để duy trì pha nếu hoạt động chơi trở lại trong 1,5 giây tiếp theo. Các mẫu thiếu tư thế của một trong hai người không được tính là bằng chứng cả hai nghỉ trước pha giao bóng mới. Cần kiểm tra cả trường hợp hai pha riêng bị gộp nhầm.
+Ở chế độ Experimental, khi mất dấu tư thế, thuật toán dùng tín hiệu bóng đang bay để duy trì pha nếu hoạt động chơi trở lại trong 1,5 giây tiếp theo. Các mẫu thiếu tư thế của một trong hai người không được tính là bằng chứng cả hai nghỉ trước pha giao bóng mới. Cần kiểm tra cả trường hợp hai pha riêng bị gộp nhầm.
+
+Sau bước cắt đuôi, Experimental còn kiểm tra cú trả cuối trong khoảng 0,3–0,8 giây sau mốc kết thúc thi đấu dự kiến. Nếu vừa thấy bóng bay rồi mất dấu tư thế, chỉ cần một người vung vợt kèm âm thanh và hai vị trí bóng di chuyển đủ xa gần bàn. Hai vị trí có thể cách nhau một mẫu bị mất. Các lượt bóng tiếp theo được giữ khi có chuỗi chuyển động ngang gần bàn. Bước này dùng lại dữ liệu 10 Hz, giữ khoảng đệm trước lần giao bóng tiếp theo và không tạo pha mới. Video thiếu âm thanh sẽ bỏ qua bước kiểm tra cú trả cuối.
+
+**FQuang đang chờ người dùng kiểm chứng.** Với thiết lập của project `9be6b6`, giữ nguyên 132 rally và 17 Highlight trên 5 giây. So với bản Experimental trước, #10 dài thêm 0,9 giây, #33 thêm 2,2 giây, #41 thêm 0,9 giây, #73 thêm 1,5 giây và #113 thêm 1,1 giây. #18 giữ nguyên. Mở `Rally_Experimental_1215_FQuang_Review` trên máy hoặc [xem video 5 pha đã thay đổi](workspace/ball/rallies/temp/Review_FQuang_Experimental_5_returns.mp4).
 
 Với trận `1202_Vinh_3-2.MP4`, dùng thiết lập của project `906035` và ngưỡng 4,5 giây, Classic cho 88 rally và Experimental cho 86. Cả hai cho 32 Highlight. Hai đoạn đã xác nhận là #4 từ 02:27.44 đến 02:37.19 và #5 từ 03:05.14 đến 03:14.89. Hai thiết lập cũ khác của trận Vinh có thêm thay đổi ở các pha khác, nên cần xem lại trước khi chốt.
 
@@ -29,7 +66,9 @@ Khi xem lại, đối chiếu pha #93 được đánh dấu `review` tại 22:21
 
 Project mới lưu cả mức sáng và thông số đo của nguồn. Với project cũ chưa lưu độ sáng, mở project trước, chỉnh sáng rồi dùng **Export Video** cho toàn bộ danh sách hoặc **Export Highlight…** cho các pha vượt ngưỡng. Cả hai cách đều dùng lại các điểm cắt hiện có.
 
-**Chọn phiên bản khi xuất Highlight.** Mỗi lần bấm **Export highlight video**, **Export Highlight…** hoặc **Analyze & Export**, chọn **Standard video** để giữ hình sạch, **Highlight + Ball Track** để chỉ xuất Highlight có đường bóng, hoặc **Both versions** để lưu riêng cả hai. Riêng **Analyze & Export** luôn xuất thêm **Full Rallies**. Hai bản Highlight có cùng điểm cắt, thứ tự, độ sáng, màu sắc và độ phân giải.
+**Chọn video khi bấm Analyze & Export.** Chọn **Full Rallies** để xuất một video gồm toàn bộ pha đã xác nhận. Chọn **Highlight + Ball Track** để chỉ xuất một video gồm các pha vượt ngưỡng có đường bóng. Chọn **Both** để xuất hai bản Highlight, một bản thường và một bản có đường bóng. Hai bản dùng cùng điểm cắt, thứ tự, độ sáng, màu sắc và độ phân giải.
+
+**Export highlight video** và **Export Highlight…** vẫn cho chọn **Standard video**, **Highlight + Ball Track** hoặc **Both** trên các đoạn đã cắt.
 
 Ngay sau khi phân tích, dùng **Export Highlight…** dưới kết quả để xuất lại các pha đủ dài. Sau khi mở project, dùng **Export highlight video** để xuất toàn bộ danh sách đang chỉnh sửa, gồm cả các thay đổi về thứ tự, điểm cắt và replay. Nếu muốn lọc lại theo thời lượng, mở **Auto Rally** và chọn **Export Highlight…**.
 
@@ -38,7 +77,7 @@ Với nguồn đã thiết lập Auto Rally, BallTrack chỉ tìm bóng trong **
 1. Trên máy mới có NVIDIA CUDA, FFmpeg và uv, chạy `setup-rally.bat` để cài BallTrack và YOLO26s-Pose. Máy thử nghiệm đã có sẵn môi trường. Mở app qua `start.bat`, chọn video rồi **Auto Rally · Full match**.
 2. Nhập **Game 1 start** hoặc tua rồi chọn **Set from frame**. Có thể tua tiếp để chọn khung vẽ mà vẫn giữ mốc game 1. Kéo **Area** bao gồm bàn và hai người. Bấm bốn góc theo chu vi, hai góc đầu cùng cạnh dài. Nếu có nhiều bàn sát nhau, có thể vẽ thêm hai vùng đứng bằng **Players**.
 3. Đặt ngưỡng **Highlight** theo giây, mặc định **8**. Chọn **Analyze & Export**. Hệ thống quét từ mốc đã chọn, lưu project và số đo rồi dựng video ở tốc độ gốc. Độ phân giải mặc định **Original** giữ nguyên kích thước khung hình của video nguồn cho cả Full Rallies và Highlight. Có thể đóng tab khi server còn chạy. Nếu hủy, chạy lại cùng nguồn, mốc, Area và dữ liệu tracking để dùng lại các khối đã quét xong.
-4. Tải **Full Rallies** để xem mọi pha đã phát hiện theo thứ tự trận đấu. **Highlight** chỉ ghép những pha có thời lượng chơi lớn hơn ngưỡng. Một pha dài đúng 8 giây bị loại ở ngưỡng 8 dù clip có thêm đệm. Nếu không có pha đạt ngưỡng, chỉ xuất Full Rallies và báo số pha phù hợp bằng 0. Full Rallies và Highlight thường dùng chung các đoạn đã mã hóa.
+4. **Highlight** chỉ ghép những pha có thời lượng chơi lớn hơn ngưỡng. Một pha dài đúng 8 giây bị loại ở ngưỡng 8 dù clip có thêm đệm. Nếu đã chọn xuất Highlight mà không có pha vượt ngưỡng, ứng dụng lưu project và CSV, báo không có video và cho phép chọn lại ngưỡng. **Full Rallies** luôn dùng mọi pha đã phát hiện.
 5. Chọn **Open project** hoặc **Load saved project** để mở toàn bộ event. Trong **Auto Rally**, thay đổi ngưỡng để xem ngay số pha đủ dài trong project hiện tại. Bấm **Export Highlight…** để xuất riêng các pha đã đo của nguồn đang xem theo thứ tự và điểm cắt hiện tại, không phân tích lại. Có thể dùng tính năng này với project Auto Rally cũ. Nút bị khóa khi không có pha nào phù hợp.
 6. **Rally CSV** lưu bảng thời lượng tại lần chạy **Analyze & Export**. Cột `highlight_over_s` ghi ngưỡng, `in_highlight` bằng 1 nếu pha có trong Highlight và 0 nếu bị loại. Xuất riêng Highlight với ngưỡng khác giữ nguyên CSV gốc. Project lưu ngưỡng ở `auto_rally.highlight_seconds`.
 
@@ -63,7 +102,7 @@ Với nguồn đã thiết lập Auto Rally, BallTrack chỉ tìm bóng trong **
 4. **Chọn hai người nếu cần.** App tự đề xuất một người ở mỗi đầu bàn từ các khung gần mốc đã chọn. Khi có người đứng cạnh hoặc bàn sát nhau, có thể bấm vào hai người hoặc khoanh hai vùng đứng để sửa. Có thể bỏ qua bước này. Không yêu cầu cả hai có mặt ở khung đầu file hoặc đứng yên trong vùng suốt trận.
 5. **Analyze & Export.** Bấm một lần. App tự tìm giao bóng đầu tiên, theo dõi qua các game, bỏ thời gian nghỉ và đổi sân, nhận lại hai phía sau khi đổi sân, tìm pha cuối rồi bỏ phần thu dọn sau trận. Không yêu cầu mốc kết thúc, chọn lại người hay duyệt từng pha.
 
-Kết quả gồm Full Rallies, Highlight khi có pha đủ dài, project mới với mỗi pha là một event chỉnh được, CSV và JSON chứa mốc gốc, mức tin cậy và lý do cắt. Giữ nguyên source và project đang có. Mặc định giữ tiếng gốc và tốc độ thật, không thêm intro, hiệu ứng chuyển cảnh, replay, bảng tốc độ hay vệt bóng.
+Kết quả gồm video theo lựa chọn ở bước xuất, project mới với mỗi pha là một event chỉnh được, CSV và JSON chứa mốc gốc, mức tin cậy và lý do cắt. Giữ nguyên source và project đang có. Video giữ tiếng gốc và tốc độ thật. Bản Ball Track có thêm vệt bóng.
 
 ### Ý nghĩa mốc bắt đầu
 
