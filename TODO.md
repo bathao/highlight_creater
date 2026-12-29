@@ -4,7 +4,11 @@
 
 - [x] Use pose, motion and adaptive shirt color to distinguish players from seated scorekeepers in Experimental with two player zones.
 - [x] [Recover the start of the serve](AUTO_RALLY_PLAN.md#giu-giao-bong) from the waiting stance and first ball flight, including when one player is hidden. Keep preparation time out of Highlight selection.
-- [ ] Validate the measured serve time separately from the clip start. Check the effect on Play and borderline Highlights. Review let serves using player actions and ball motion even when there is no scoreboard.
+- [x] [Test serving side and possible re-serves without a scoreboard](AUTO_RALLY_PLAN.md#giao-lai) in the offline review tool. Keep all original cuts.
+- [x] Use service turns and ball motion to separate re-serves from scoring rallies. Recheck user labels for cases 11–16 in the serve review video.
+- [x] Integrate possible lets into Experimental Analyze & Export. Test all three outputs and preserve a separate project with every rally when skipping lets.
+- [ ] Verify cases 4–8 and 10 and check missed or incorrectly skipped points on new matches. Keep scoreboard evidence optional.
+- [ ] Validate the measured serve time separately from the clip start and first tracked flight. Check the effect on Play and borderline Highlights.
 - [ ] Review the [DuongChiThanh and FQuang cuts](AUTO_RALLY_PLAN.md#nhan-dien-vdv) across all sets. Check a real shirt change and verify missed serves, false positives and end switches.
 
 ## 2026-12-26 · Auto Rally beta review

@@ -252,13 +252,27 @@ def extract_signals(cfg, cache):
                  'Ball and audio · %.1f min scanned' % ((start+seconds-cfg['start'])/60))
 
 
+def find_events(cfg, cache):
+    if __package__:
+        from . import rally, serve_review
+    else:
+        import rally, serve_review
+    features, balls, people = rally.observations(cfg, cache)
+    events = rally.segment(cfg, features)
+    if events and cfg.get('segmentation') == 'experimental':
+        progress(98, 'Checking serves and possible lets')
+        rows = serve_review.review(cfg, events, balls, people)
+        for event, row in zip(events, rows, strict=True):
+            event['serve_review'] = row
+    return events
+
+
 if __name__ == '__main__':
     cache = Path(sys.argv[1])
     cfg = json.loads((cache/'input.json').read_text(encoding='utf8'))
     extract_pose(cfg, cache)
     extract_signals(cfg, cache)
     progress(96, 'Finding serves and rally endings')
-    from rally import segment, evidence
-    events = segment(cfg,evidence(cfg,cache))
+    events = find_events(cfg, cache)
     save(cache/'events.json',events)
     progress(100, f'{len(events)} rallies found')

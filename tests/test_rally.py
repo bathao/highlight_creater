@@ -330,6 +330,48 @@ class TrackedHighlightTests(unittest.TestCase):
                 if not names:
                     self.assertIn('No video exported', job.message)
 
+    def test_only_possible_lets_are_filtered_and_recoverable_in_all_modes(self):
+        events = [dict(start=i, end=i+length, serve=i, finish=i+length, confidence='high',
+                       reason='serve', crossings=8, onsets=4, serve_review=dict(review=label))
+                  for i, length, label in [(0,7,'possible_let'), (10,5,'interruption'), (20,6,'short_near_net')]]
+        for mode in ('full','tracked','both'):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                projects = root/'projects'
+                projects.mkdir()
+                cfg = dict(self.cfg, start=0., end=30., output_mode=mode, highlight_seconds=5,
+                           segmentation='experimental')
+                job = render.RenderJob('test', self.job.video_path, [], .5, 0, '', '', '')
+                with (
+                    patch.object(auto_rally, 'ROOT', root),
+                    patch.object(auto_rally, 'cache_dir', return_value=root),
+                    patch.object(auto_rally, 'detect', return_value=events),
+                    patch.object(ball, 'LOCK'),
+                    patch.object(auto_rally, '_tracked_clips', side_effect=lambda job, clips, *args: clips) as track,
+                    patch.object(render, 'run_job', side_effect=self.finish) as export,
+                ):
+                    auto_rally.run(job,cfg,projects)
+                self.assertEqual(job.status, 'done', job.error)
+                self.assertEqual((job.rally_count,job.highlight_indices), (2,[1]))
+                self.assertEqual(export.call_count, 2 if mode=='both' else 1)
+                for call in export.call_args_list:
+                    self.assertEqual([c.start for c in call.args[0].clips], [10,20] if mode=='full' else [20])
+                if mode != 'full':
+                    self.assertEqual([c.start for c in track.call_args.args[1]], [20])
+                project = json.loads((projects/(job.rally_project+'.json')).read_text(encoding='utf8'))
+                self.assertEqual([c['rally']['id'] for c in project['clips']], [2,3])
+                self.assertEqual(project['auto_rally']['let_recovery'], job.let_recovery)
+                self.assertEqual(job.let_recovery['count'], 1)
+                original = json.loads((projects/(job.let_recovery['project']+'.json')).read_text(encoding='utf8'))
+                self.assertEqual([c['rally']['id'] for c in original['clips']], [1,2,3])
+                self.assertFalse(auto_rally.skipped_lets(original))
+                original['auto_rally'].update(segmentation='classic', skip_lets=True)
+                self.assertFalse(auto_rally.skipped_lets(original))
+                with (root/'temp'/(job.rally_project+'.csv')).open(encoding='utf-8-sig') as file:
+                    rows = list(csv.DictReader(file))
+                self.assertEqual([row['skipped_let'] for row in rows], ['1','0','0'])
+                self.assertEqual([row['in_highlight'] for row in rows], ['0','0','1'])
+
     def test_tracking_failure_preserves_clean_exports(self):
         with patch.object(ball, 'track_ranges', return_value=[None,None]):
             self.assertEqual(self.export().call_count, 1)

@@ -6,9 +6,14 @@ window.autoRally = (() => {
   const threshold=$("rallyThreshold"), highlightOnly=$("rallyHighlightOnly");
   const resultExport=$("rallyResultExport");
   const detection=$("rallySegmentation"), detectionKey="auto-rally-segmentation-v1";
+  const skipLets=$("rallySkipLets"), skipKey="auto-rally-skip-lets-v1";
+  const openAll=$("rallyOpenAll");
   // This preference applies to new analyses only. Re-export keeps the original cuts.
   detection.value=localStorage.getItem(detectionKey)==="classic" ? "classic" : "experimental";
+  skipLets.checked=localStorage.getItem(skipKey)!=="false";
+  skipLets.onchange=()=>localStorage.setItem(skipKey,String(skipLets.checked));
   function updateDetectionNote() {
+    $("rallyLetOption").hidden=detection.value!=="experimental";
     $("rallyDetectionNote").textContent=detection.value==="experimental" ? "Review cuts carefully." : "Original rules.";
   }
   detection.onchange=()=>{
@@ -284,7 +289,8 @@ window.autoRally = (() => {
         rally_tracking:tracking,
         clips:chosen.map(({start,end})=>({start,end,slowmo:false,...look}))
       } : {
-        ...cfg, segmentation, output_mode:choice, look:{...look,brightness_all:brightnessAll,brightness_auto:brightnessAuto,
+        ...cfg, segmentation, skip_lets:segmentation==="experimental" && skipLets.checked,
+        output_mode:choice, look:{...look,brightness_all:brightnessAll,brightness_auto:brightnessAuto,
                       frame_stats:stats,source_mode:mode}
       };
       const data=await api(quick?"/api/render":"/api/auto-rally",{method:"POST",headers:{"Content-Type":"application/json"},
@@ -334,15 +340,18 @@ window.autoRally = (() => {
     resultExport.hidden=true;
     resultExport.onclick=null;
     $("rallyProjects").hidden=true;
-    $("rallyLoad").onclick=$("rallyLoadHighlight").onclick=null;
+    $("rallyLoad").onclick=$("rallyLoadHighlight").onclick=openAll.onclick=null;
     if (!id) $("rallyJob").hidden=true;
   }
-  function showProjects(name,total,selected,snapshot=null,fresh=false) {
+  function showProjects(name,total,selected,snapshot=null,fresh=false,recovery=null) {
     if (displayedProject && displayedProject!==name) $("rallyJob").hidden=true;
     displayedProject=name;
     $("rallyFullCount").textContent=total;
     $("rallyHighlightCount").textContent=selected;
     $("rallyLoad").onclick=()=>loadProject(name,{snapshot});
+    openAll.hidden=!(recovery?.project && recovery.count>0);
+    $("rallyLetCount").textContent=openAll.hidden ? "" : "+"+recovery.count;
+    openAll.onclick=openAll.hidden ? null : ()=>loadProject(recovery.project);
     const highlight=$("rallyLoadHighlight");
     highlight.disabled=!selected;
     highlight.title=selected ? "Open the qualifying rallies as a separate edit" : "No rallies exceed the selected play time";
@@ -378,7 +387,7 @@ window.autoRally = (() => {
     }
     // Match the original export, even if the dialog threshold has since changed.
     const selected=highlightClips(project.clips,project.auto_rally.highlight_seconds??8);
-    if (!id) showProjects(project.name,project.clips.length,selected.length,snapshot);
+    if (!id) showProjects(project.name,project.clips.length,selected.length,snapshot,false,project.auto_rally.let_recovery);
     return selected;
   }
 
@@ -459,7 +468,7 @@ window.autoRally = (() => {
       $("rallyCancel").hidden=$("rallyProgressRow").hidden=true;
       openFolder.hidden=!(result.output_file || result.highlight_file || result.tracked_highlight_file);
       if (result.rally_project) {
-        showProjects(result.rally_project,result.rally_count,result.highlight_count,null,true);
+        showProjects(result.rally_project,result.rally_count,result.highlight_count,null,true,result.let_recovery);
         await loadProjectList();
       } else if (quick && snapshot) {
         try { sessionStorage.removeItem(snapshotKey); } catch {}

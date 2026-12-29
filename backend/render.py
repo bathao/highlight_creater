@@ -192,6 +192,7 @@ class RenderJob:
     track_id: str = ""
     rally_project: str = ""
     rally_count: int = 0
+    let_recovery: Optional[dict] = None
     # Auto Rally exports a second compilation from the same real-speed segments.
     highlight_indices: List[int] = field(default_factory=list)
     highlight_basename: str = ""

@@ -1,6 +1,91 @@
 # Auto Rally · Kế hoạch cắt gọn một trận bóng bàn
 
+## Tích hợp giao lại vào Analyze & Export
+
+- [x] Phân tích lượt giao trong Experimental với dữ liệu người và bóng đã quét. Giữ đường chạy Classic và khả năng dùng lại cache.
+- [x] Mặc định bỏ qua đúng nhãn `possible_let` khi dựng cả ba lựa chọn video. Cho phép tắt lọc và mở lại tất cả pha. Không sửa project đã lưu.
+- [x] Kiểm tra cùng một danh sách pha giữa video, Highlight, Ball Track, báo cáo và giao diện. Chạy lại các nguồn đối chiếu.
+
+**29/12/2026 · Cách sử dụng.** Trong Auto Rally → Experimental, **Skip possible lets** mặc định bật và trình duyệt ghi nhớ lựa chọn. **Analyze & Export** xét cả chuỗi trước khi lọc. Full Rallies dùng những pha được giữ. Hai chế độ Highlight áp dụng thêm ngưỡng Play trên cùng danh sách. Xuất lại từ editor dùng đúng các event đang mở.
+
+Khi có pha bị bỏ qua, **Open all including skipped lets** mở project riêng `Rally_All_Experimental_…` với đầy đủ các pha và nhãn **Possible let**. Lưu chỉnh sửa hiện tại trước khi đổi project. Báo cáo JSON giữ toàn bộ mốc nguồn. CSV trong `workspace/ball/rallies/temp/` dùng ID gốc, ghi `skipped_let` và `in_highlight`. Tắt checkbox để giữ mọi pha trong lần phân tích mới, hoặc chọn Classic để bỏ qua bước nhận diện giao lại.
+
+**Kiểm thử tích hợp.** Trên 454 mốc đã lưu, kết quả phân loại trùng bản 2. Xuất thử cả ba chế độ ở 720p với đoạn 03:23–03:58 trận Dương Chí Thành, đặt ngưỡng Highlight 0 giây để kiểm tra mọi pha. Giữ các pha 1, 3, 4, bỏ pha 2 ở 03:36, project đầy đủ có 4 pha. Ball Track vẽ được 3/3. Đây là nhận diện theo dấu hiệu gián tiếp. Chưa có xác nhận độc lập cho mọi pha nghi giao lại.
+
 **26/12/2026 · Bản beta đã chạy trọn trận QVinh.** Phạm vi là đánh đơn, một file gốc, camera cố định bên hông hoặc xéo từ phía sau người chơi. Toàn bộ phân tích và xuất video chạy trên máy. Các mục 1–6 bên dưới ghi lại thiết kế và mục tiêu kiểm chứng, bao gồm cả những phần còn phải thử thêm.
+
+<a id="giao-lai"></a>
+## Thử nhận diện giao bóng và giao lại · 29/12/2026
+
+**Mốc đối chiếu** `3a1f3c5`. Các kết quả thử riêng dưới đây dùng danh sách đầy đủ trước khi lọc.
+
+### Bổ sung sau khi người dùng xem Review_Serve_Replays.mp4
+
+| Tình huống | Nguồn và rally | Người dùng xác nhận |
+|---|---|---|
+| 11 | QVinh 3–1 #23 | VĐV xa giao không qua lưới, mất điểm |
+| 12 | QVinh 2–3 #10 | VĐV xa giao chạm lưới, bóng sang bàn bên kia, giao lại |
+| 13 | QVinh 2–3 #63 | VĐV gần giao tốt, VĐV xa trả không qua lưới |
+| 14 | QVinh 2–3 #65 | VĐV xa giao không qua lưới, mất điểm |
+| 15 | QVinh 3–1 #59 | Cú trả chạm lưới vẫn hợp lệ. Giơ tay xin lỗi, bắt bóng sau khi bóng ra ngoài |
+| 16 | Vinh #60 | Bóng tốt, tính điểm |
+
+- [x] Đếm chuỗi cùng bên giao trước và sau pha. Tách chuỗi bị cắt bởi đầu video, mất dấu và quãng nghỉ dài.
+- [x] Loại nghi vấn giao lại khi quan sát đủ hai lần giao rồi đổi bên. Khi có ba lượt, dùng đường bóng và diễn biến sau cú giao để tìm đúng pha. Giữ riêng cú trả lỗi và tín hiệu xin lỗi.
+- [x] Chạy lại 454 pha, kiểm tra các nhãn trên cùng đoạn mở đầu Dương Chí Thành và lưu project đối chiếu riêng.
+
+**Bản 2.** [Video giữ thứ tự 16 tình huống](workspace/ball/rallies/temp/Review_Serve_Replays_v2.mp4) và [CSV 454 pha](workspace/ball/rallies/temp/Serve_Review_5_matches_v2.csv). Trên video, hàng trên ghi kết quả tự động. Dòng “Đã xác nhận” bên dưới lấy từ nhận xét của người dùng. Các nhãn không tham gia quyết định của thuật toán. Số 2/3 nghĩa là lần thứ hai trong chuỗi ba lần cùng bên giao quan sát được.
+
+Mở **Saved projects → Test_Serve_7_events → Load**. Tình huống 12 ở event thứ 3, tương ứng QVinh 2–3 #10. Sáu event khác giữ biên như project cũ.
+
+- Tách chuỗi ở chỗ đổi bên, bên giao không rõ hoặc khoảng nghỉ trên 18 giây. CSV ghi `serve_number`, `serves_in_turn`, `change_after_turn`, `two_then_change` và `review_reason`. Chỉ xét giao lại nếu còn lượt kế tiếp cùng bên. Khi đủ hai lần rồi đổi giao, giữ cả hai pha dù có giơ tay. Nếu lần đầu nằm ngay đầu đoạn quét từ giữa video, chuỗi có thể thiếu một lần giao. Khi đó cần đồng thời thấy tín hiệu giơ tay, đường trả kết thúc gần cổ tay người giao và giao tiếp nhanh như ở Dương Chí Thành #1.
+- Khi thấy từ ba lần giao, vẫn phải tìm đúng pha gián đoạn. Ngoài đường trả về tay, bản 2 nhận thêm trường hợp bóng dừng sát giữa bàn rồi nảy lên và rơi xuống, không có cú trả rõ, cùng bên giao tiếp trong 4,5 giây. Khoảng cách tới cổ tay được đo ở cuối đường trả. Nếu bóng tiếp tục bay qua tay hoặc quay lại bàn thì không coi đó là bắt bóng. Vị trí trong ảnh và chuỗi giao chỉ cho phép đánh dấu nghi vấn.
+- **Khớp cả sáu nhãn 11–16** khi xét giao lại hay tính điểm. #11, #13 và #14 chuyển từ bóng ngắn gần lưới sang giữ pha. #12 chuyển sang nghi giao lại. #15 và #16 tiếp tục được giữ. #16 cũng là lần thứ hai trong chuỗi ba lượt đã phát hiện, nhưng mất 5,9 giây từ cuối đường trả đến lần giao tiếp theo. Chưa suy ra bên thắng điểm hay tự động phân biệt mọi lỗi giao và đỡ.
+- Trên 454 pha, có 7 nghi giao lại, 1 bóng ngắn gần lưới (tình huống 10), 1 gián đoạn, 1 hướng bóng yếu và 444 pha không gắn cờ. Khi xóa ngẫu nhiên 10% mẫu bóng qua 12 lần chạy, giữ 74/84 lượt đánh dấu, gồm 10/12 ở tình huống 12, không phát sinh đánh dấu mới. Đây là kiểm tra độ ổn định sau điều chỉnh trên các ví dụ đã biết. Cần thêm dữ liệu độc lập.
+
+- [x] Xem lại chuỗi 03:27, 03:36 và lần giao kế tiếp của Dương Chí Thành. Đối chiếu người giao, đường bóng đầu tiên, cú trả và động tác nhận bóng trên video gốc.
+- [x] So sánh hướng bóng với vị trí và động tác hai VĐV ở cả hai đầu bàn qua nhiều set. Thời điểm bóng bắt đầu bay chỉ là mốc ước lượng.
+- [x] Thử tìm pha nghi giao lại khi không có bảng điểm. Kiểm tra pha ngắn, chuyền bóng, bóng dừng ở lưới, mất dấu, đổi giao và đổi sân.
+- [x] Kiểm tra trên 5 trận, lưu [video 16 tình huống, 66 giây](workspace/ball/rallies/temp/Review_Serve_Replays.mp4) và [CSV tổng hợp 454 pha](workspace/ball/rallies/temp/Serve_Review_5_matches.csv). Không tự loại pha.
+
+### Kết quả bản 1 trước phản hồi
+
+Phân tích riêng khoảng 03:23.184–03:58.184. VĐV xa giao 3 lần liên tiếp rồi VĐV gần giao. Trên video gốc, các đường giao đầu tiên của VĐV xa xuất hiện khoảng 03:28.634, 03:37.934 và 03:42.734. Đây là mốc đầu đường bóng ở lưới lấy mẫu 10 Hz, có thể lệch vài mẫu so với lúc vợt chạm bóng. Ở lượt thứ hai, VĐV gần đưa lại bóng, VĐV xa đón bóng gần tay lúc 03:39.2. VĐV gần giơ tay, hai người chuẩn bị lại và VĐV xa giao tiếp sau khoảng 3,5 giây tính từ cuối đường trả. Tình huống phù hợp với mô tả giao lại của người dùng.
+
+Project 72 pha bắt đầu lúc 03:30.184 nên chỉ có hai lần giao cuối của chuỗi này. Thuật toán vẫn đánh dấu #1 nhờ tín hiệu tay và bóng. Ở #37, VĐV gần giơ tay nhưng thiếu đường giao rõ, tách riêng là gián đoạn. Không thay đổi mốc bắt đầu của project.
+
+| Nguồn và bản phân tích | Pha | Nghi giao lại | Bóng ngắn gần lưới | Còn thiếu dữ liệu |
+|---|---:|---|---|---|
+| Dương Chí Thành `Serves_Review` | 72 | #1 | – | #37 gián đoạn |
+| FQuang `Players_Review` | 131 | – | – | – |
+| Vinh `abda6f` | 86 | – | – | – |
+| QVinh 3–1 `edfc2d` | 70 | #28 | #4, #23 | #70 hướng bóng yếu |
+| QVinh 2–3 `dd3a47` | 95 | #30, #39, #55, #89 | #10, #63, #65 | – |
+
+### Các phương án đã thử
+
+1. Dùng hướng dịch chuyển đầu tiên cạnh bàn nhận nhầm 10/72 bên giao của Dương Chí Thành theo đối chiếu ban đầu, gồm #1. Yêu cầu 3 bước liên tiếp lại dễ mất đoạn bị che. Bản thử giữ nhiều vị trí bóng trên một khung, ghép theo chiều, tốc độ và khoảng cách với bàn, cho phép thiếu mẫu. Chỉ tìm đường trả bổng sau khi đã thấy đường giao, tránh nhầm cú tung cao.
+2. Sắp xếp hai đầu bàn theo vị trí ngang của các khung người. Dùng chiều cao và vị trí chân để suy ra gần hoặc xa nếu phân biệt được. Không dựa vào thứ tự vẽ Players hoặc màu áo cố định. Với QVinh 3–1 #70, đường bóng ngắn theo chiều ngang. Chỉ gợi ý bên phải sau cú tung cao, không dùng gợi ý này để suy ra giao lại.
+3. Đánh dấu `possible_let` khi thấy đường giao và đường trả về gần cổ tay người giao, không thấy cú tiếp diễn và cùng bên giao lại trong 4,5 giây sau đường trả. Cần thêm động tác giơ tay hoặc chuỗi ít nhất 3 lần cùng bên giao, bỏ qua các khoảng nghỉ dài. #59 QVinh 3–1 là phản ví dụ, bóng sát cổ tay rồi vẫn đi qua bàn nên giữ nguyên. Khoảng cách trong ảnh không chứng minh VĐV bắt bóng.
+4. Dò lại 39 đoạn ở 50 hoặc 60 Hz. So sánh độ dốc tọa độ ngang trong 5 bước trước và sau khi bóng đến gần tâm bàn trong ảnh. Tỷ số này bằng 1,11 cho cả #1 và #5 Dương Chí Thành. #39 QVinh 2–3 giảm rõ còn 0,36 nhưng nhiều pha khác có kết quả chồng lấp. Không dùng riêng tốc độ để kết luận chạm lưới. Tâm bàn trên ảnh chỉ xấp xỉ vị trí lưới và còn phụ thuộc góc máy.
+
+**Kiểm tra.** Trong 454 pha, 452 có ước tính bên giao. Đối chiếu thêm 15 pha mỗi trận FQuang, Vinh và hai trận QVinh, khớp cả 60 bên giao đã xem. Cột `visual_check_60` trong CSV tổng hợp ghi tập đối chiếu này. Khi giả lập mất 10% mẫu bóng với 12 hạt giống ngẫu nhiên từ 0 đến 11, giữ 64/72 lượt đánh dấu ban đầu và không thêm lượt mới. Đây là phép đo độ ổn định. Ngoài tình huống người dùng xác nhận, chưa có nhãn chạm lưới độc lập để tính độ chính xác hoặc tỷ lệ bỏ sót. 73 bài kiểm thử tự động đã qua.
+
+### Chạy lại trên dữ liệu đã quét
+
+**Kiểm tra trong app.** Lưu công việc đang chỉnh rồi chọn **Saved projects → Test_Serve_7_events → Load** trên máy thử. Bấm **▶ Preview event** để xem từng pha nghi giao lại đến cú giao tiếp theo. Event 1 là Dương Chí Thành #1, event 2 là QVinh 3–1 #28, các event 3–7 là QVinh 2–3 #10, #30, #39, #55, #89. Bản cũ vẫn ở `Test_Serve_6_events`.
+
+**Thử trận khác trên Windows.** Nhấp đúp `test-serve-review.bat` và nhập số báo cáo Auto Rally hoặc Enter để dùng báo cáo mới nhất. Với nguồn mới, chạy **Analyze & Export** trước để tạo báo cáo. Nếu có pha nghi giao lại, tiện ích tạo project `Test_Serve_<số pha>_events` riêng và in tên chính xác. Nếu tên đã tồn tại sẽ có hậu tố. Lưu bản đang chỉnh trước khi tải lại trang để cập nhật danh sách. Khi không có pha nghi giao lại, tiện ích chỉ ghi CSV. Lối tắt này chạy riêng với app.
+
+Từ thư mục gốc, dùng lệnh dưới đây cho báo cáo Auto Rally theo thứ tự thời gian. Có thể truyền nhiều tệp hoặc thư mục cache có `input.json` và `events.json`.
+
+```powershell
+.\.venv-ball\Scripts\python.exe -m tracking.serve_review workspace/ball/rallies/Rally_Experimental_1128_DuongChiThanh_Serves_Review.json
+```
+
+Công cụ ghi riêng `workspace/ball/rallies/temp/<tên>_serve_review.csv`. Cột `first_flight_s` chỉ mốc đầu đường bóng, `reset_s` đo đến đường giao kế tiếp và `wrist_distance` tính theo bề ngang bàn trên ảnh. CSV tổng hợp và video là tài liệu đối chiếu cục bộ. Công cụ không sửa file project, điểm cắt, thời lượng Play, ngưỡng Highlight hoặc luồng xuất video.
+
+**Đề xuất tiếp theo.** Giữ nguyên mọi pha trong Full Rallies. Khi có thêm nhãn, thử bộ lọc để xem riêng các pha nghi giao lại và cho phép giữ hoặc loại thủ công. Với nguồn có bảng điểm, kiểm tra điểm số ổn định trước và sau pha làm bằng chứng bổ sung. Chưa bật tự động loại pha.
 
 <a id="giu-giao-bong"></a>
 ## Giữ trọn động tác giao bóng trong Experimental · 29/12/2026

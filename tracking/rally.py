@@ -230,6 +230,11 @@ def serve_lead_in(first, finish, lower, lateral, flying, cross, waiting):
 
 
 def evidence(cfg, cache):
+    return observations(cfg, cache)[0]
+
+
+def observations(cfg, cache):
+    """Build segmentation features and retain all ball peaks and selected poses for serve review."""
     poses, balls, sound = read_data(cfg,cache)
     centre, span, depth = table_geometry(cfg)
     xy = np.full((len(balls),2),np.nan)
@@ -251,7 +256,7 @@ def evidence(cfg, cache):
         play = smooth(cross, 5) > .15
     picked = players(cfg, poses, colors, play)
     body_a, body_b = [body(picked[:,k]) for k in (0,1)]
-    return body_a,body_b,xy,flying,cross,hit
+    return (body_a,body_b,xy,flying,cross,hit), balls, picked
 
 
 def recover_return(cfg, inputs, obscured, finish, limit):

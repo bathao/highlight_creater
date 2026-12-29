@@ -1844,7 +1844,8 @@ function renderClipsTable() {
       <td class="src"><span class="src-badge" title="${srcVideo.replace(/"/g, "&quot;")}">V${sources.indexOf(srcVideo) + 1}</span></td>
       <td><input class="t-input" data-id="${c.id}" data-field="start" aria-label="Event ${idx+1} start" value="${fmt(c.start)}" /></td>
       <td><input class="t-input" data-id="${c.id}" data-field="end" aria-label="Event ${idx+1} end" value="${fmt(c.end)}" /></td>
-      <td class="dur"><span>${(c.end - c.start).toFixed(1)}s</span>${c.rally ?
+      <td class="dur"><span>${(c.end - c.start).toFixed(1)}s</span>${c.rally?.serve_review?.review==="possible_let" ?
+        `<small class="rally-length possible-let" title="Possible re-serve · Play ${Number(c.rally.duration).toFixed(2)}s">Possible let</small>` : c.rally ?
         `<small class="rally-length" title="Estimated play on source · ${fmt(+c.rally.serve)} – ${fmt(+c.rally.finish)} · excludes padding${c.rally.confidence==="review"?" · Check boundaries":""}">Play ${Number(c.rally.duration).toFixed(2)}s${c.rally.confidence==="review"?" *":""}</small>` : ""}</td>
       <td class="actions">
         <button data-act="preview" data-id="${c.id}" title="Preview event">▶</button>

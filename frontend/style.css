@@ -984,6 +984,9 @@ input[type="range"] {
 #rallyDialog .rally-line:last-child { border-top: 1px solid #2d3c54; padding-top: 12px; margin-bottom: 0; }
 #rallyDialog small { color: #b7c7dc; }
 #rallyDialog label { margin: 0; font-size: 13px; }
+#rallyDialog #rallyLetOption { display: flex; align-items: center; gap: 6px; margin-left: auto; cursor: pointer; }
+#rallyProjects #rallyOpenAll { grid-column: 1 / -1; }
+.rally-length.possible-let { color: #ffca77; }
 #rallyHeight, #rallyClose { margin-left: auto; width: auto; }
 .rally-detection { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-wrap: wrap; }
 #rallySegmentation { width: auto; font-size: 13px; padding: 6px 8px; }

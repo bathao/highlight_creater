@@ -248,6 +248,9 @@
           <button id="rallyLoadHighlight" type="button" class="btn small">
             Highlight <span id="rallyHighlightCount"></span>
           </button>
+          <button id="rallyOpenAll" type="button" class="btn small" hidden title="Open the original project with all detected rallies, including possible lets">
+            Open all including skipped lets <span id="rallyLetCount"></span>
+          </button>
           <button id="rallyResultExport" type="button" class="btn small" hidden>
             <svg class="icon" aria-hidden="true"><use href="#i-export"/></svg> Export Highlight…
           </button>
@@ -638,6 +641,9 @@
     <input id="rallyThreshold" type="number" min="0" step="any" value="8" required aria-describedby="rallyThresholdHint">
     <span>sec</span>
     <small id="rallyThresholdHint">Play time excludes padding.</small>
+    <label id="rallyLetOption" title="Skip likely re-serves in all new outputs. A separate project keeps every rally.">
+      <input id="rallySkipLets" type="checkbox" checked> Skip possible lets
+    </label>
   </div>
   <div class="rally-line">
     <small title="CSV location: workspace/ball/rallies/temp/">Also saves a project and keeps the CSV in temp.</small>

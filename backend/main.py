@@ -618,6 +618,7 @@ def _source_track(key, source, duration, area):
 
 class RallySetup(TableCalibration):
     segmentation: Literal["classic", "experimental"] = "classic"
+    skip_lets: bool = True
     output_mode: Optional[Literal["full", "tracked", "both"]] = None
     tracked_only: bool = False
     ball_track: Optional[TrailStyle] = None
@@ -659,6 +660,7 @@ def start_rally(req: RallySetup):
         mode = "tracked" if req.tracked_only else ("both" if req.ball_track else "full")
     cfg = req.model_dump(exclude={"look", "tracked_only"})
     cfg['output_mode'] = mode
+    cfg['skip_lets'] = req.segmentation == 'experimental' and req.skip_lets
     cfg['ball_track'] = None if mode == 'full' else (req.ball_track or TrailStyle()).model_dump()
     cfg.update(video=source.as_posix(),end=info['duration'],fps=info['fps'],has_audio=info['has_audio'])
     cfg['track_key'] = (None if mode != 'full' else
@@ -678,6 +680,7 @@ def start_rally(req: RallySetup):
 
 
 class RallyMeasurement(BaseModel):
+    serve_review: Optional[dict] = None
     id: int
     serve: float
     finish: float
@@ -1119,6 +1122,7 @@ def _job_payload(job: render.RenderJob) -> dict:
         "track_id": job.track_id,
         "rally_project": job.rally_project,
         "rally_count": job.rally_count,
+        "let_recovery": job.let_recovery,
         "highlight_count": len(job.highlight_indices),
         "highlight_file": job.highlight_file,
         "tracked_highlight_file": job.tracked_highlight_file,

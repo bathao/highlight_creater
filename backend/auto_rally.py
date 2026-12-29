@@ -76,6 +76,8 @@ def project_data(cfg, events, name, look=None):
         stats = dict(id=i, serve=e['serve'], finish=e['finish'],
                      duration=round(e['finish']-e['serve'],3), confidence=e['confidence'],
                      reason=e['reason'], ball_samples=e['crossings'], audio_onsets=e['onsets'])
+        if e.get('serve_review'):
+            stats['serve_review'] = e['serve_review']
         clips.append(dict(video=video,start=e['start'],end=e['end'],slowmo=False,rally=stats,
                           brightness=look.get('brightness',0),color=look.get('color')))
     if not clips:
@@ -93,19 +95,38 @@ def highlight_indices(project):
     return [i for i,clip in enumerate(project['clips']) if clip['rally']['duration'] > threshold]
 
 
-def write_csv(project, path):
+def skipped_lets(project):
+    cfg = project['auto_rally']
+    if cfg.get('segmentation') != 'experimental' or not cfg.get('skip_lets', True):
+        return set()
+    return {c['rally']['id'] for c in project['clips']
+            if (c['rally'].get('serve_review') or {}).get('review') == 'possible_let'}
+
+
+def write_csv(project, path, skipped=()):
     """Export numeric observations on the source clock, independent of later trims."""
     with path.open('w',encoding='utf-8-sig',newline='') as f:
         rows = csv.writer(f)
         threshold = project['auto_rally'].get('highlight_seconds', DEFAULT_HIGHLIGHT_SECONDS)
         selected = set(highlight_indices(project))
+        extra = ['serving_side','serving_end','serve_number','serves_in_turn','review','review_reason']
+        experimental = project['auto_rally'].get('segmentation') == 'experimental'
         rows.writerow(['rally_id','serve_s','finish_s','rally_duration_s','clip_in_s',
-                       'clip_out_s','clip_duration_s','confidence','reason','highlight_over_s','in_highlight'])
+                       'clip_out_s','clip_duration_s','confidence','reason','highlight_over_s','in_highlight']
+                      + (extra + ['skipped_let'] if experimental else []))
         for i,clip in enumerate(project['clips']):
             rally = clip['rally']
+            review = rally.get('serve_review') or {}
+            skip = rally['id'] in skipped
             rows.writerow([rally['id'],rally['serve'],rally['finish'],rally['duration'],
                            clip['start'],clip['end'],round(clip['end']-clip['start'],3),
-                           rally['confidence'],rally['reason'],threshold,int(i in selected)])
+                           rally['confidence'],rally['reason'],threshold,int(i in selected and not skip)]
+                          + ([review.get(key,'') for key in extra] + [int(skip)] if experimental else []))
+
+
+def save_project(projects, project):
+    with (projects/(project['name']+'.json')).open('x', encoding='utf8') as file:
+        json.dump(project, file, ensure_ascii=False, indent=2)
 
 
 def run(job, cfg, projects, look=None):
@@ -126,23 +147,35 @@ def run(job, cfg, projects, look=None):
             project = project_data(cfg,events,name,look)
             if job.cancel.is_set():
                 raise RuntimeError('Cancelled')
+            skipped = skipped_lets(project)
+            recovery = None
+            if skipped:
+                recovery = dict(project=f'Rally_All_{stem}_{suffix}', count=len(skipped))
+                project['auto_rally'] = dict(cfg, let_recovery=recovery)
             # Keep original observations independent of user edits to clip handles.
             report = ROOT / (name+'.json')
             report.write_text(json.dumps(project,indent=2,ensure_ascii=False),encoding='utf8')
             # Renderer scratch space is cleared on every server restart.
             csv_dir = ROOT / 'temp'
             csv_dir.mkdir(exist_ok=True)
-            write_csv(project, csv_dir / (name+'.csv'))
-            with (projects/(name+'.json')).open('x',encoding='utf8') as file:
-                json.dump(project,file,ensure_ascii=False,indent=2)
+            write_csv(project, csv_dir / (name+'.csv'), skipped)
+            if recovery:
+                save_project(projects, dict(project, name=recovery['project'],
+                                            auto_rally=dict(cfg, skip_lets=False)))
+                # Keep source IDs stable. Editor and renderer indices use the filtered list.
+                project['clips'] = [c for c in project['clips'] if c['rally']['id'] not in skipped]
+            save_project(projects, project)
             job.rally_project = name
-            job.rally_count = len(events)
+            job.rally_count = len(project['clips'])
+            job.let_recovery = recovery
         finally:
             ball.LOCK.release()
         seconds = cfg.get('highlight_seconds', DEFAULT_HIGHLIGHT_SECONDS)
         job.highlight_indices = highlight_indices(project)
         full = cfg.get('output_mode', 'full') == 'full'
         mode = 'Experimental · ' if experimental else ''
+        if skipped:
+            mode += f'{len(skipped)} possible let{"s" if len(skipped) != 1 else ""} skipped · '
         if not full and not job.highlight_indices:
             job.message = f'{mode}No rallies over {seconds:g}s. Project saved. No video exported.'
             job.percent = 100
