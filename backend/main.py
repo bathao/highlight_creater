@@ -15,7 +15,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import List, Literal, Optional
+from typing import List, Optional
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import (
@@ -26,9 +26,13 @@ from fastapi.responses import (
     StreamingResponse,
 )
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
 
 from . import auto_rally, ball, ball_speed, render
+from .storage import write_project
+from .schemas import (
+    ExportClipRequest, ExportSourceRequest, PickRequest, ProjectPayload,
+    RallySetup, RenderRequest, TrackRequest, Trail, TrailStyle,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = ROOT / "frontend"
@@ -90,7 +94,7 @@ async def index() -> HTMLResponse:
     html = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
     # Cache-bust: append mtime as query string to JS/CSS so browsers
     # always fetch the latest version when files change.
-    for asset in ("app.js", "ball.js", "rally.js", "style.css"):
+    for asset in ("jobs.js", "exports.js", "app.js", "ball.js", "rally.js", "style.css"):
         path = FRONTEND_DIR / asset
         if path.is_file():
             v = path.stat().st_mtime_ns  # ns: two edits within 1s still bust
@@ -257,13 +261,17 @@ def _stream_file(path: Path, request: Request) -> Response:
             },
         )
 
-    m = RANGE_RE.match(range_header)
-    if not m:
-        raise HTTPException(416, "Invalid range")
-    start_s, end_s = m.group(1), m.group(2)
-    start = int(start_s) if start_s else 0
-    end = int(end_s) if end_s else file_size - 1
-    end = min(end, file_size - 1)
+    m = RANGE_RE.fullmatch(range_header.strip())
+    if not m or not any(m.groups()):
+        return Response(status_code=416, headers={"Content-Range": f"bytes */{file_size}"})
+    start_s, end_s = m.groups()
+    if start_s:
+        start = int(start_s)
+        end = min(int(end_s), file_size - 1) if end_s else file_size - 1
+    else:
+        # A suffix range requests the last N bytes (e.g. MP4 metadata).
+        start = max(0, file_size - int(end_s))
+        end = file_size - 1
     if start >= file_size or start > end:
         return Response(status_code=416, headers={
             "Content-Range": f"bytes */{file_size}",
@@ -314,10 +322,6 @@ async def source_probe(path: str) -> JSONResponse:
 # short-lived subprocess (tkinter) so it can't block the event loop or fight
 # uvicorn's threading; the dialog appears on the user's desktop (local app).
 # --------------------------------------------------------------------------
-class PickRequest(BaseModel):
-    initial_dir: str = ""
-
-
 def _native_pick(initial_dir: str) -> Optional[str]:
     """Open the native file dialog and return the chosen absolute path.
     Returns "" if the user cancels, or None if no GUI/tkinter is available."""
@@ -503,43 +507,12 @@ async def list_outputs() -> JSONResponse:
 # --------------------------------------------------------------------------
 # Event ball tracking
 # --------------------------------------------------------------------------
-class TableCalibration(BaseModel):
-    start: float = Field(ge=0, allow_inf_nan=False)
-    corners: list[tuple[float, float]] = Field(min_length=4, max_length=4)
-
-
-class TrailStyle(BaseModel):
-    color: str = Field(default="#d6ff4d", pattern=r"^#[0-9a-fA-F]{6}$")
-    width: int = Field(default=7, ge=1, le=12)
-    opacity: int = Field(default=90, ge=10, le=100)
-    ms: int = Field(default=180, ge=50, le=500)
-    hidden: list[tuple[float, float]] = Field(default_factory=list, max_length=128)
-
-
-class Trail(TrailStyle):
-    key: str = Field(pattern=r"^[0-9a-f]{64}$")
-    enabled: bool = True
-    replay: bool = False
-    speed: bool = False
-    calibrations: list[TableCalibration] = Field(default_factory=list, max_length=1024)
-
-
 @app.post("/api/ball/speed")
 def get_ball_speed(style: Trail):
     try:
         return ball_speed.timeline(ball.load(style.key), style.model_dump())
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-
-
-class TrackRequest(BaseModel):
-    video: str
-    start: float = Field(ge=0, allow_inf_nan=False)
-    end: float = Field(gt=0, allow_inf_nan=False)
-    mode: str = Field(default="auto", pattern="^(auto|full|manual)$")
-    detector: str = Field(default="balltrack", pattern="^(balltrack|blurball|tracknetv3)$")
-    region: Optional[tuple[float, float, float, float]] = None
-    force: bool = False
 
 
 @app.post("/api/ball/track")
@@ -577,34 +550,6 @@ def get_track(key: str):
         raise HTTPException(404, str(exc)) from exc
 
 
-class ColorModel(BaseModel):
-    """Smart-brightness look the frontend derived from the brightness level
-    (+ its frame analysis). Bounds are generous safety rails, not the UI's
-    range; see render.derive_color for the real mapping."""
-    gain: float = Field(ge=0.5, le=1.6, default=1.0)
-    gamma: float = Field(ge=0.5, le=2.0, default=1.0)
-    contrast: float = Field(ge=0.7, le=1.4, default=1.0)
-    saturation: float = Field(ge=0.0, le=2.0, default=1.0)
-
-
-class RallyLook(BaseModel):
-    """Effective export settings and the single source's editor state."""
-    brightness: float = Field(ge=-50, le=50, default=0)
-    color: Optional[ColorModel] = None
-    brightness_all: Optional[int] = Field(default=None, ge=-50, le=50)
-    brightness_auto: bool = False
-    source_mode: Optional[Literal["auto", "manual"]] = None
-    frame_stats: Optional[dict] = None
-
-
-class RallyTracking(BaseModel):
-    video: str = ""
-    area: Optional[tuple[float, float, float, float]] = None
-    corners: Optional[list[tuple[float, float]]] = Field(default=None, min_length=4, max_length=4)
-    ball_track: TrailStyle
-    tracked_only: bool = False
-
-
 def _source_track(key, source, duration, area):
     if key:
         try:
@@ -614,22 +559,6 @@ def _source_track(key, source, duration, area):
         except ValueError:
             pass
     return None
-
-
-class RallySetup(TableCalibration):
-    segmentation: Literal["classic", "experimental"] = "classic"
-    skip_lets: bool = True
-    output_mode: Optional[Literal["full", "tracked", "both"]] = None
-    tracked_only: bool = False
-    ball_track: Optional[TrailStyle] = None
-    video: str
-    look: RallyLook = Field(default_factory=RallyLook)
-    highlight_seconds: float = Field(default=auto_rally.DEFAULT_HIGHLIGHT_SECONDS, ge=0, allow_inf_nan=False)
-    setup_frame: float = Field(ge=0, allow_inf_nan=False)
-    area: tuple[float, float, float, float]
-    players: list[tuple[float, float, float, float]] = Field(default_factory=list, max_length=2)
-    out_height: int = Field(default=0, ge=0, le=2160)
-    track_key: Optional[str] = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
 def _validate_rally_geometry(req, info, players=()):
@@ -679,61 +608,7 @@ def start_rally(req: RallySetup):
     return {"job_id":job.job_id}
 
 
-class RallyMeasurement(BaseModel):
-    serve_review: Optional[dict] = None
-    id: int
-    serve: float
-    finish: float
-    duration: float
-    confidence: str
-    reason: str
-    ball_samples: int
-    audio_onsets: int
-
-
 # Projects: save / load / list / delete
-class ProjectClip(BaseModel):
-    rally: Optional[RallyMeasurement] = None
-    trail: Optional[Trail] = None
-    start: float
-    end: float
-    slowmo: bool = True
-    video: str = ""  # source video for this clip (multi-source projects)
-    brightness: float = 0.0  # per-source brightness percent (-50..+50)
-    # Round-trip container like texts/music — no bounds; render requests
-    # validate through CropModel instead.
-    crop: Optional[dict] = None  # per-source crop {x,y,w,h} fractions
-    color: Optional[dict] = None  # derived smart-brightness look (round-trip only)
-
-
-class ProjectPayload(BaseModel):
-    auto_rally: Optional[dict] = None
-    name: str
-    tournament: str = ""
-    player1: str = ""
-    player2: str = ""
-    intro_seconds: float = 4.0
-    slow_percent: int = 50
-    video: str = ""
-    clips: List[ProjectClip] = []
-    source_trails: dict[str, Trail] = Field(default_factory=dict)
-    # Stored as-is in the frontend's own shape (camelCase keys) — the project
-    # file is a round-trip container, not a render request, so no validation.
-    texts: List[dict] = []
-    music: Optional[dict] = None
-    # "Apply to all sources" brightness (percent); None = per-source mode.
-    # Clips already carry the effective per-clip brightness for rendering;
-    # this only lets the UI restore the mode on load.
-    brightness_all: Optional[int] = None
-    # Per-source frame measurements the smart-brightness derivation uses
-    # ({path: {p99, sat, mean}}), so a reloaded project previews and renders
-    # the same look. Round-trip only.
-    source_stats: Optional[dict] = None
-    # "Auto for all sources" mode + per-source "auto"/"manual" markers (round-trip only).
-    brightness_auto: Optional[bool] = None
-    source_modes: Optional[dict] = None
-
-
 def _safe_project_path(name: str) -> Path:
     if not PROJECT_NAME_RE.match(name):
         raise HTTPException(400, "Project name: letters/numbers/space/_-. only (max 80 chars)")
@@ -747,13 +622,15 @@ def _safe_project_path(name: str) -> Path:
 async def list_projects() -> JSONResponse:
     items = []
     if PROJ_DIR.exists():
-        for p in sorted(PROJ_DIR.iterdir(), key=lambda x: x.stat().st_mtime, reverse=True):
-            if p.is_file() and p.suffix.lower() == ".json":
-                items.append({
-                    "name": p.stem,
-                    "size": p.stat().st_size,
-                    "mtime": p.stat().st_mtime,
-                })
+        for p in PROJ_DIR.iterdir():
+            if p.suffix.lower() != ".json" or not p.is_file():
+                continue
+            try:
+                stat = p.stat()
+            except FileNotFoundError:
+                continue
+            items.append({"name": p.stem, "size": stat.st_size, "mtime": stat.st_mtime})
+        items.sort(key=lambda item: item["mtime"], reverse=True)
     return JSONResponse({"projects": items})
 
 
@@ -766,7 +643,7 @@ async def save_project(payload: ProjectPayload) -> JSONResponse:
     data = payload.model_dump()
     data["name"] = name  # normalised
     data["saved_at"] = time.time()
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_project(path, data, overwrite=True)
     return JSONResponse({"ok": True, "name": name})
 
 
@@ -794,81 +671,27 @@ async def delete_project(name: str) -> JSONResponse:
 # --------------------------------------------------------------------------
 # Render job API
 # --------------------------------------------------------------------------
-class CropModel(BaseModel):
-    """Per-source crop region as fractions of the source frame. Bounds are
-    kept loose here — the hard clamp (min size, even pixels, x+w<=1) lives in
-    render._crop_pixels so float drift from JSON round-trips never 422s."""
-    x: float = Field(ge=0, le=1, default=0.0)
-    y: float = Field(ge=0, le=1, default=0.0)
-    w: float = Field(ge=0.1, le=1, default=1.0)
-    h: float = Field(ge=0.1, le=1, default=1.0)
+def _render_clip(settings, source, start, end, slowmo, *, trail_span=None):
+    """Apply identical look, crop and trail options to every export path."""
+    return render.Clip(
+        start=start, end=end, slowmo=slowmo, video_path=source,
+        brightness=settings.brightness,
+        color=settings.color.model_dump() if settings.color else None,
+        crop=settings.crop.model_dump() if settings.crop else None,
+        trail=settings.trail.model_dump() if settings.trail else None,
+        trail_span=trail_span,
+    )
 
 
-class ClipModel(BaseModel):
-    trail: Optional[Trail] = None
-    start: float = Field(ge=0)
-    end: float = Field(gt=0)
-    slowmo: bool = True
-    video: str = ""  # source video for this clip; falls back to RenderRequest.video
-    brightness: float = Field(ge=-50, le=50, default=0)  # per-source brightness (%)
-    color: Optional[ColorModel] = None  # derived look; None = derive from brightness
-    crop: Optional[CropModel] = None  # per-source crop region; None = full frame
-
-
-class TextOverlayModel(BaseModel):
-    text: str = ""
-    font: str = "arial"
-    bold: bool = False
-    italic: bool = False
-    size_pct: float = Field(ge=1, le=30, default=6.0)
-    color: str = "#ffffff"
-    x: float = Field(ge=0, le=1, default=0.5)
-    y: float = Field(ge=0, le=1, default=0.85)
-    start: Optional[float] = Field(ge=0, default=None)
-    end: Optional[float] = Field(ge=0, default=None)
-    shadow: bool = True
-    box: bool = False
-    box_color: str = "#000000"
-    box_opacity: float = Field(ge=0, le=1, default=0.45)
-    fade: float = Field(ge=0, le=10, default=0.0)
-
-
-class MusicModel(BaseModel):
-    track: str = ""                                          # filename in MUSIC_DIR ("" = no music)
-    volume: float = Field(ge=0, le=2, default=0.35)          # music gain (linear)
-    original_volume: float = Field(ge=0, le=2, default=1.0)  # original-audio gain
-    fade_in: float = Field(ge=0, le=15, default=0.0)
-    fade_out: float = Field(ge=0, le=15, default=0.0)
-    loop: bool = True
-    duck: bool = False
-
-
-class RenderRequest(BaseModel):
-    rally_tracking: Optional[RallyTracking] = None
-    video: str = ""  # fallback source for clips that don't specify their own
-    clips: List[ClipModel]
-    slow_percent: int = Field(ge=10, le=100, default=50)  # 50 = play at 50% speed
-    intro_seconds: float = Field(ge=0, le=15, default=4.0)
-    tournament: str = ""
-    player1: str = ""
-    player2: str = ""
-    out_height: int = Field(ge=0, le=2160, default=0)  # 0 = native source height
-    texts: List[TextOverlayModel] = Field(default_factory=list, max_length=20)
-    music: Optional[MusicModel] = None
-
-
-class ExportClipRequest(BaseModel):
-    trail: Optional[Trail] = None
-    video: str
-    start: float = Field(ge=0)
-    end: float = Field(gt=0)
-    include_slowmo: bool = False
-    slow_percent: int = Field(ge=10, le=100, default=50)
-    label: str = ""
-    out_height: int = Field(ge=0, le=2160, default=0)  # 0 = native source height
-    brightness: float = Field(ge=-50, le=50, default=0)  # per-source brightness (%)
-    color: Optional[ColorModel] = None  # derived look; None = derive from brightness
-    crop: Optional[CropModel] = None  # per-source crop region; None = full frame
+def _start_single_export(clip, basename, height, slow_ratio=0.5):
+    job = render.RenderJob(
+        job_id=uuid.uuid4().hex[:12], video_path=clip.video_path, clips=[clip],
+        slow_ratio=slow_ratio, intro_seconds=0, tournament="", player1="", player2="",
+        output_basename=basename, out_height=height,
+    )
+    render.register_job(job)
+    threading.Thread(target=render.run_job, args=(job,), daemon=True).start()
+    return job.job_id
 
 
 @app.post("/api/export-clip")
@@ -881,11 +704,7 @@ async def export_clip(req: ExportClipRequest) -> JSONResponse:
         raise HTTPException(400, "Invalid clip range")
     video_path = _safe_source_path(req.video)
 
-    clip = render.Clip(start=req.start, end=req.end, slowmo=req.include_slowmo,
-                       trail=req.trail.model_dump() if req.trail else None,
-                       video_path=video_path, brightness=req.brightness,
-                       color=req.color.model_dump() if req.color else None,
-                       crop=req.crop.model_dump() if req.crop else None)
+    clip = _render_clip(req, video_path, req.start, req.end, req.include_slowmo)
 
     stem = Path(req.video).stem
     raw_label = req.label.strip() or f"t{req.start:.1f}-t{req.end:.1f}"
@@ -893,36 +712,8 @@ async def export_clip(req: ExportClipRequest) -> JSONResponse:
     mode = "real_slow" if req.include_slowmo else "real"
     output_basename = f"{stem}_{label}_{mode}"
 
-    job = render.RenderJob(
-        job_id=uuid.uuid4().hex[:12],
-        video_path=video_path,
-        clips=[clip],
-        slow_ratio=req.slow_percent / 100.0,
-        intro_seconds=0.0,           # no intro for single-clip export
-        tournament="",
-        player1="",
-        player2="",
-        output_basename=output_basename,
-        out_height=req.out_height,
-    )
-    render.register_job(job)
-
-    t = threading.Thread(target=render.run_job, args=(job,), daemon=True)
-    t.start()
-    return JSONResponse({"job_id": job.job_id})
-
-
-class ExportSourceRequest(BaseModel):
-    """Export the source video — whole, or only the part From -> To — with its
-    per-source look burned in."""
-    video: str
-    trail: Optional[Trail] = None
-    out_height: int = Field(ge=0, le=2160, default=0)  # 0 = native source height
-    brightness: float = Field(ge=-50, le=50, default=0)  # per-source brightness (%)
-    color: Optional[ColorModel] = None  # derived look; None = derive from brightness
-    crop: Optional[CropModel] = None  # per-source crop region; None = full frame
-    start: Optional[float] = Field(ge=0, default=None)  # keep from (s); None = from the start
-    end: Optional[float] = Field(gt=0, default=None)    # keep up to (s); None = to the end
+    job_id = _start_single_export(clip, output_basename, req.out_height, req.slow_percent / 100)
+    return JSONResponse({"job_id": job_id})
 
 
 MIN_PART_SECONDS = 0.5  # shortest part "Export source" accepts
@@ -967,30 +758,9 @@ async def export_source(req: ExportSourceRequest) -> JSONResponse:
     output_basename = (f"{stem}_part_{_time_label(start)}-{_time_label(end)}"
                        if is_part else f"{stem}_full")
 
-    clip = render.Clip(start=start, end=end, slowmo=False,
-                       trail=req.trail.model_dump() if req.trail else None,
-                       trail_span=(0.0, duration),
-                       video_path=video_path, brightness=req.brightness,
-                       color=req.color.model_dump() if req.color else None,
-                       crop=req.crop.model_dump() if req.crop else None)
-
-    job = render.RenderJob(
-        job_id=uuid.uuid4().hex[:12],
-        video_path=video_path,
-        clips=[clip],
-        slow_ratio=0.5,              # unused: no slow-mo segment
-        intro_seconds=0.0,           # no intro card
-        tournament="",
-        player1="",
-        player2="",
-        output_basename=output_basename,
-        out_height=req.out_height,
-    )
-    render.register_job(job)
-
-    t = threading.Thread(target=render.run_job, args=(job,), daemon=True)
-    t.start()
-    return JSONResponse({"job_id": job.job_id, "duration": duration,
+    clip = _render_clip(req, video_path, start, end, False, trail_span=(0.0, duration))
+    job_id = _start_single_export(clip, output_basename, req.out_height)
+    return JSONResponse({"job_id": job_id, "duration": duration,
                          "start": start, "end": end})
 
 
@@ -1001,7 +771,7 @@ async def start_render(req: RenderRequest) -> JSONResponse:
 
     # Resolve each clip's source video (multi-source). A clip uses its own
     # `video`, falling back to the request-level `video`. Validate + sandbox
-    # every distinct path via _safe_raw_path. Cache resolved paths per name.
+    # every distinct path via _safe_source_path. Cache resolved paths per name.
     resolved: dict = {}
 
     def resolve(name: str) -> Path:
@@ -1018,11 +788,7 @@ async def start_render(req: RenderRequest) -> JSONResponse:
         if c.end <= c.start:
             raise HTTPException(400, f"Invalid clip {c.start}-{c.end}")
         src = resolve(c.video or req.video)
-        clips.append(render.Clip(start=c.start, end=c.end, slowmo=c.slowmo,
-                                 trail=c.trail.model_dump() if c.trail else None,
-                                 video_path=src, brightness=c.brightness,
-                                 color=c.color.model_dump() if c.color else None,
-                                 crop=c.crop.model_dump() if c.crop else None))
+        clips.append(_render_clip(c, src, c.start, c.end, c.slowmo))
 
     # Text overlays: keep only those with actual content (cap defensively).
     texts = [

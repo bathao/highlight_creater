@@ -21,9 +21,9 @@ Hardware acceleration:
 
 from __future__ import annotations
 
+from collections import deque
 import json
 import math
-import os
 import re
 import shutil
 import subprocess
@@ -36,6 +36,8 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from PIL import Image, ImageDraw, ImageFont
 from . import ball
+from .storage import publish_video
+from .worker_process import run_lines
 
 
 # --------------------------------------------------------------------------
@@ -520,39 +522,21 @@ def _run_ffmpeg(
     cancel: threading.Event,
 ) -> None:
     """Run ffmpeg and feed segment-progress (0..1) into on_progress."""
-    proc = subprocess.Popen(
-        args,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        bufsize=1,
-        creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
-    )
-
+    logs = deque(maxlen=20)
     out_time_re = re.compile(r"out_time_us=(\d+)")
-    last_log_lines: List[str] = []
 
-    try:
-        for line in proc.stdout:  # type: ignore[union-attr]
-            if cancel.is_set():
-                proc.kill()
-                raise RuntimeError("Cancelled")
-            line = line.strip()
-            if line:
-                last_log_lines.append(line)
-                if len(last_log_lines) > 40:
-                    last_log_lines.pop(0)
-            m = out_time_re.search(line)
-            if m and expected_duration > 0:
-                seconds = int(m.group(1)) / 1_000_000.0
-                pct = max(0.0, min(1.0, seconds / expected_duration))
-                on_progress(pct)
-    finally:
-        proc.wait()
+    def consume(line):
+        if line:
+            logs.append(line)
+        match = out_time_re.search(line)
+        if match and expected_duration > 0:
+            seconds = int(match.group(1)) / 1_000_000.0
+            on_progress(min(1.0, seconds / expected_duration))
 
-    if proc.returncode != 0:
-        tail = "\n".join(last_log_lines[-20:])
-        raise RuntimeError(f"ffmpeg exited {proc.returncode}\n{tail}")
+    code = run_lines(args, cancel, consume)
+    if code:
+        tail = "\n".join(logs)
+        raise RuntimeError(f"ffmpeg exited {code}\n{tail}")
 
 
 # --------------------------------------------------------------------------
@@ -746,10 +730,6 @@ def _video_filter(width: int, height: int, fps: float, setpts: Optional[float] =
         parts.append(cf)
     parts.append("format=yuv420p")
     return ",".join(parts)
-
-
-def _audio_args_or_none(has_audio: bool) -> List[str]:
-    return AAC_ARGS if has_audio else ["-an"]
 
 
 def _slowmo_badge_filter(video_height: int, left=False) -> str:
@@ -990,20 +970,22 @@ def render_slowmo(
     _run_ffmpeg(args, out_duration, on_progress, job.cancel)
 
 
+def _concat_list(segments: List[Path], prefix: str) -> Path:
+    """Use FFmpeg concat quoting, including workspace paths with apostrophes."""
+    path = TEMP_DIR / f"{prefix}_{uuid.uuid4().hex}.txt"
+    with path.open("w", encoding="utf-8") as file:
+        for segment in segments:
+            quoted = segment.as_posix().replace("'", r"'\''")
+            file.write(f"file '{quoted}'\n")
+    return path
+
+
 def concat_segments(segments: List[Path], out_path: Path,
                     expected_duration: float,
                     on_progress: Callable[[float], None],
                     cancel: threading.Event,
                     list_prefix: str = "concat") -> None:
-    # The list file carries the job prefix so per-job cleanup covers it and a
-    # concurrent job's cleanup can never touch another job's list.
-    list_file = TEMP_DIR / f"{list_prefix}_{uuid.uuid4().hex}.txt"
-    with list_file.open("w", encoding="utf-8") as f:
-        for seg in segments:
-            # ffmpeg concat list: forward slashes work on Windows; quote with single
-            posix = str(seg).replace("\\", "/")
-            f.write(f"file '{posix}'\n")
-
+    list_file = _concat_list(segments, list_prefix)
     args = [
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
         "-progress", "pipe:1", "-nostats",
@@ -1025,12 +1007,7 @@ def concat_with_text(segments: List[Path], out_path: Path, text_vf: str,
     Used instead of concat_segments when the job has text overlays — the
     drawtext `t` is then the final-timeline timestamp (starting at the intro).
     Video is re-encoded (NVENC); audio is copied (segments share AAC params)."""
-    list_file = TEMP_DIR / f"{list_prefix}_{uuid.uuid4().hex}.txt"
-    with list_file.open("w", encoding="utf-8") as f:
-        for seg in segments:
-            posix = str(seg).replace("\\", "/")
-            f.write(f"file '{posix}'\n")
-
+    list_file = _concat_list(segments, list_prefix)
     args = [
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
         "-progress", "pipe:1", "-nostats",
@@ -1261,7 +1238,7 @@ def run_job(job: RenderJob) -> None:
         else:
             safe_name = re.sub(r"[^A-Za-z0-9_-]+", "_", job.tournament or "highlights").strip("_") or "highlights"
         out_name = f"{safe_name}_{ts}.mp4"
-        out_path = OUT_DIR / out_name
+        out_path = TEMP_DIR / f"{job.job_id}_output.mp4"
 
         # When music is added, the video is first assembled into a temp file and
         # the music is laid down in a final pass that writes out_path.
@@ -1306,9 +1283,15 @@ def run_job(job: RenderJob) -> None:
                                  stage_progress(music_weight),
                                  job.cancel)
             completed += music_weight
-            Path(video_target).unlink(missing_ok=True)
+            if not job.highlight_indices:
+                video_target.unlink(missing_ok=True)
 
-        job.output_file = out_name
+        if job.cancel.is_set():
+            raise RuntimeError("Cancelled")
+        published = publish_video(out_path, OUT_DIR / out_name)
+        job.output_file = published.name
+        if job.highlight_indices and real_segments[0] == out_path:
+            real_segments[0] = published
         if job.highlight_indices:
             if job.cancel.is_set():
                 raise RuntimeError("Cancelled")
@@ -1324,8 +1307,7 @@ def run_job(job: RenderJob) -> None:
                                 job.cancel, list_prefix=f"{job.job_id}_highlight")
             if job.cancel.is_set():
                 raise RuntimeError("Cancelled")
-            temp.replace(OUT_DIR / highlight_name)
-            job.highlight_file = highlight_name
+            job.highlight_file = publish_video(temp, OUT_DIR / highlight_name).name
 
         job.percent = 100.0
         job.status = "done"

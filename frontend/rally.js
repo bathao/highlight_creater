@@ -227,15 +227,7 @@ window.autoRally = (() => {
     anchor=ghost=null; redraw();
   };
 
-  async function api(url,options) {
-    const res=await fetch(url,options), data=await res.json();
-    if (!res.ok) {
-      const error=new Error(typeof data.detail==="string"?data.detail:"Check the Auto Rally settings.");
-      error.status=res.status;
-      throw error;
-    }
-    return data;
-  }
+  const api = (url, options) => jobs.request(url, options, "Check the Auto Rally settings.");
   run.onclick=()=>submit(false);
   highlightOnly.onclick=()=>submit(true);
   async function submit(quick) {
@@ -245,7 +237,7 @@ window.autoRally = (() => {
     let error;
     try {
       const segmentation=detection.value;
-      const choice=await chooseHighlightExport(
+      const choice=await videoExport.chooseHighlightExport(
         quick ? "Uses existing rally cuts. To change detection, choose Analyze & Export." :
           `${detection.selectedOptions[0].textContent} detection · Highlights include only rallies over ${threshold.valueAsNumber}s.`,
         "BallTrack uses the playing area and table marked in Auto Rally.", !quick);
@@ -267,7 +259,7 @@ window.autoRally = (() => {
       if (quick && !chosen.length) return;
       cfg.out_height=+$("rallyHeight").value;
       cfg.highlight_seconds=threshold.valueAsNumber;
-      const tracking=highlightTracking(choice,cfg);
+      const tracking=videoExport.highlightTracking(choice,cfg);
       cfg.ball_track=tracking?.ball_track??null;
       const seconds=cfg.highlight_seconds;
       const stem=baseName(cfg.video).replace(/\.[^.]+$/,"").slice(0,32);
@@ -293,8 +285,7 @@ window.autoRally = (() => {
         output_mode:choice, look:{...look,brightness_all:brightnessAll,brightness_auto:brightnessAuto,
                       frame_stats:stats,source_mode:mode}
       };
-      const data=await api(quick?"/api/render":"/api/auto-rally",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify(payload)});
+      const data=await jobs.submit(quick?"/api/render":"/api/auto-rally",payload,"Check the Auto Rally settings.");
       id=data.job_id;
       localStorage.setItem(startedKey,String(Date.now()));
       localStorage.setItem(jobKey,id);
@@ -332,7 +323,7 @@ window.autoRally = (() => {
     catch(err) { status.textContent=err.message; }
   };
   const openFolder=$("rallyOpenFolder");
-  openFolder.addEventListener("click",openOutputFolder);
+  openFolder.addEventListener("click",videoExport.openOutputFolder);
 
   let displayedProject=null;
   function clearProjects() {
@@ -360,8 +351,8 @@ window.autoRally = (() => {
     // measured selection directly until the user opens a project in the editor.
     resultExport.hidden=!fresh || !selected;
     resultExport.onclick=async()=>{
-      if (renderBusy) return;
-      const choice=await chooseHighlightExport(
+      if (videoExport.busy) return;
+      const choice=await videoExport.chooseHighlightExport(
         `${selected} qualifying rallies · Auto Rally result`,
         "BallTrack uses the saved Auto Rally playing area and table.");
       if (choice==="cancel") return;
@@ -370,10 +361,10 @@ window.autoRally = (() => {
         const setup=project.auto_rally, seconds=setup.highlight_seconds??8;
         const stem=baseName(setup.video).replace(/\.[^.]+$/,"").slice(0,32);
         const chosen=highlightClips(project.clips,seconds);
-        await submitHighlight({
+        await videoExport.submitHighlight({
           video:setup.video, out_height:setup.out_height||0, intro_seconds:0,
           tournament:`Highlight_over_${String(seconds).replace(".","p")}s_${stem}`,
-          rally_tracking:highlightTracking(choice,setup),
+          rally_tracking:videoExport.highlightTracking(choice,setup),
           clips:chosen.map(({start,end,brightness,color})=>({start,end,brightness,color,slowmo:false})),
         });
       } catch(err) { status.textContent=err.message; }

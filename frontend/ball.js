@@ -51,12 +51,7 @@ window.ballTrail = (() => {
     open(source);
   };
 
-  async function request(url, options) {
-    const response = await fetch(url, options);
-    const body = await response.json();
-    if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Invalid tracking request");
-    return body;
-  }
+  const request = (url, options) => jobs.request(url, options, "Invalid tracking request");
 
   function load(key) {
     if (!key || tracks.has(key) || pending.has(key) || failures.has(key)) return;
@@ -170,31 +165,6 @@ window.ballTrail = (() => {
     }
   }
 
-  async function watch(id) {
-    return new Promise((resolve, reject) => {
-      const source = new EventSource("/api/progress/" + id);
-      function update(data) {
-        progress.value = data.percent;
-        status.textContent = data.message;
-        if (["done","cancelled","error"].includes(data.status)) {
-          source.close();
-          resolve(data);
-          return true;
-        }
-        return false;
-      }
-      source.onmessage = event => update(JSON.parse(event.data));
-      source.onerror = async () => {
-        source.close();
-        try {
-          while (!update(await request("/api/job/" + id))) {
-            await new Promise(r => setTimeout(r, 750));
-          }
-        } catch (err) { reject(err); }
-      };
-    });
-  }
-
   analyze.onclick = async () => {
     if (busy) {
       if (jobId) {
@@ -212,12 +182,15 @@ window.ballTrail = (() => {
     status.textContent = "Starting local tracking…";
     let message = "";
     try {
-      const job = await request("/api/ball/track", { method:"POST",
-        headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({video, start, end, mode:mode.value, detector:detector.value, region, force:!!clip.trail}) });
+      const job = await jobs.submit("/api/ball/track", {
+        video, start, end, mode:mode.value, detector:detector.value, region, force:!!clip.trail,
+      }, "Invalid tracking request");
       jobId = job.job_id;
       analyze.disabled = false;
-      const result = await watch(jobId);
+      const result = await jobs.watch(jobId, data => {
+        progress.value = data.percent;
+        status.textContent = data.message;
+      });
       if (result.status !== "done") throw new Error(result.error || result.message);
       if (clip.fullSource && clip.project !== sourceTrails) {
         throw new Error("Project changed while tracking. The result is cached for the original source.");

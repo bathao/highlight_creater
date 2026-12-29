@@ -1,5 +1,12 @@
 # TODO — Highlight Creator
 
+## 2026-12-30 · Maintenance review
+
+- [x] Review the editor, API, rendering, tracking workers, setup scripts and tests against `e48d3e4`. Identify duplicated behavior and failure paths.
+- [x] Separate responsibilities where it improves future changes. Keep existing project formats, cut decisions, export options and worker entry points compatible.
+- [x] Check the automated suite, editor interactions and cached matches. Update [project status](progress.md) and document how to run, test and extend the app.
+- [x] Recheck short plays, early endings and wide returns, including HoHoangAnh #46. See [the latest detection notes](AUTO_RALLY_PLAN.md).
+
 ## 2026-12-29 · Auto Rally Experimental
 
 - [x] Adapt the minimum visible player height after a supported end switch and preserve serve preparation. Recheck HoHoangAnh #3, #6 and the next serve in the exported video.
@@ -27,20 +34,18 @@
 
 ## General backlog
 
-> Updated 2026-12-26. See [progress.md](progress.md) for current behavior, checks and release history.
+> Updated 2026-12-30. See [progress.md](progress.md) for current behavior, checks and release history.
 
 ---
 
 ## P0 — Important / Blocking
 
-- [ ] **Write README.md** with install guide + screenshots + a workflow demo GIF
-  - Requirements: Python 3.10+, FFmpeg on PATH, NVIDIA GPU (NVENC)
-  - How to pick a source video (native dialog / in-app browser), mark in/out, render
-  - Link to [progress.md](progress.md) and this file
+- [x] Write the [installation, workflow and development guide](README.md).
+- [ ] Add screenshots and a short workflow demo to README.md.
 
 - [ ] **Finish the `start` shell script** for Linux/macOS
   - The file is still empty (0 bytes)
-  - Mirror the logic of [start.bat](start.bat): venv → deps → free port → uvicorn → open browser
+  - Mirror the logic of [start.bat](start.bat): venv → deps → check port → uvicorn → open browser
   - Use `xdg-open` (Linux) / `open` (macOS)
 
 - [x] ~~**Fix concat-list cleanup race condition**~~ — DONE v1.7.1: all temp files (segments, text files, concat lists) carry the `job_id` prefix; cleanup is strictly per-job
@@ -55,7 +60,7 @@
 - [ ] **Job history** persisted to `workspace/jobs/{job_id}.json`
   - Job state currently lives only in RAM (`_JOBS` dict) — closing the tab loses it
   - List the 10 most recent jobs in the UI, click to open the output
-  - 💡 Quickest first step: the backend already has `GET /api/outputs` ([backend/main.py:487](backend/main.py#L487)) listing rendered files — the frontend **still doesn't call it**. Wire that into the UI before building full job history
+  - 💡 Quickest first step: the backend already has `GET /api/outputs` ([API routes](backend/main.py)) listing rendered files — the frontend **still doesn't call it**. Wire that into the UI before building full job history
   - 📈 Still relevant: 19 rendered files (~3.6 GB) had piled up by 2026-09-24 and were deleted by hand in Explorer on/before 2026-09-27 — the UI still cannot list, open or delete outputs. Growing again: 9 files / 2.5 GB on 2026-10-10, then 7 of them deleted by hand in Explorer; 5 files / 2.0 GB as of 2026-10-25 (3 full renders + 2 per-event exports) — the second manual cleanup since September
 
 - [ ] **Audio normalize** with the `loudnorm` filter
@@ -117,7 +122,11 @@
 ## P3 — Testing & DevX
 
 - [x] **Ball Trail regression suite** in [tests/](tests/). All 17 tests passed on the development GPU. The core tests run without model files.
-- [ ] Automate the browser checks for source and event previews, legacy project reload, style editing and trimmed exports using isolated test fixtures.
+- [x] Add [isolated browser checks](tests/smoke_editor.py) for legacy project reload, short event review, reorder, save, export, stream recovery and decoding.
+- [x] Add [read-only rally replay checks](tests/check_rallies.py) for original reports and cached features.
+- [ ] Extend browser checks to source and event previews, style editing, Ball Track choices and trimmed exports.
+- [ ] Verify the launchers on a clean Windows machine. Keep optional AI packages isolated from the web environment.
+- [ ] Separate the timeline and per-source state in `frontend/app.js` once preview, undo and multi-source transitions have browser coverage.
 
 - [ ] **pytest** for the backend
   - `render._atempo_chain` (edge cases: ratio=0.01, ratio=2.0, ratio=0.5)

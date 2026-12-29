@@ -1,8 +1,28 @@
 # Highlight Creator — Project Status
 
-## Current status · 2026-12-26 · Auto Rally beta
+## Current status · 2026-12-30
 
-**Pending user review.** Both QVinh exports passed technical checks. The user has not reviewed the cuts yet. The 95 detected events and their durations are estimates. Reopen `Rally_1214_QVinh_2-3_20261226_134146_dd3a47` in **Load saved project** to continue. See the [review checklist](TODO.md) and [local output files](AUTO_RALLY_PLAN.md#kiem-tra-qvinh).
+See the [setup guide, module map and test commands](README.md). The latest detection baseline is `e48d3e4`. [Auto Rally notes](AUTO_RALLY_PLAN.md) include the user feedback and source-time measurements. Use `Rally_Experimental_1128_HoHoangAnh_R46_Review` to check #46. It keeps 67 rallies, 11 above 5 seconds, and extends the final wide return by 1.6 seconds.
+
+**Export choices.** Analyze & Export offers Full Rallies, Highlight + Ball Track, or Both (two Highlights). The editor also supports standard video without a trail. Play excludes padding. Highlight selection is strictly above the chosen threshold. Original measurements stay in `workspace/ball/rallies/` and CSVs in its `temp/` subfolder. Skipped possible lets remain available in a separate project.
+
+### Maintenance review
+
+- Separated request models, project and video publication, and subprocess handling from the API and renderer. The three editor exports share one progress panel and job transport. The Auto Rally poller keeps its reload behavior.
+- Split cached signals, timing, segmentation and boundary checks. Player association, service-turn review and BallTrack keep their existing behavior. No cache migration is required.
+- Interrupted exports leave no partial file in the output folder. Naming collisions get a numeric suffix. An editor save replaces the old file only after writing the new JSON. Generated projects never overwrite an existing edit.
+- The launcher checks the port without stopping a running application. FastAPI owns cleanup of temporary rendering files. The streaming endpoint now accepts suffix byte ranges.
+
+### Verification against e48d3e4
+
+- 107 Python tests passed. The OpenAPI document matched the snapshot and the API models accepted all 42 saved project files. This checks data compatibility, not playback of each file.
+- All 691 raw event records matched across nine cached configurations on six sources, including repeated analyses of the same matches. This checks for regressions, not independent ground truth.
+- Headless Chromium loaded and saved an edit, moved a short event, tested progress-stream failure and exported three sample videos through NVENC. FFmpeg decoded all three. A separate test ran the actual Auto Rally worker on cached features and exported both versions of HoHoangAnh #46 with audio at 720p, 59.94 fps.
+- Remaining checks include a clean-machine install, interactive editing of a full match, and independent labels for new camera angles and clothing changes. See [TODO](TODO.md).
+
+## Historical baseline · 2026-12-26 · Auto Rally beta
+
+**At the time of this test.** Both QVinh exports passed technical checks. The user has not reviewed the cuts yet. The 95 detected events and their durations are estimates. Reopen `Rally_1214_QVinh_2-3_20261226_134146_dd3a47` in **Load saved project** to continue. See the [review checklist](TODO.md) and [local output files](AUTO_RALLY_PLAN.md#kiem-tra-qvinh).
 
 **Auto Rally · Full match** takes a fixed-camera singles match, game 1 start, playing area and four tabletop corners. Player zones are optional. **Analyze & Export** creates an editable project, original JSON report, rally CSV and **Full Rallies** MP4. It also creates a **Highlight** MP4 for rallies strictly longer than the selected play duration (default 8 seconds), reusing the encoded clips. Run `setup-rally.bat` on a new CUDA machine. See [Auto Rally usage, measurements and evaluation plan](AUTO_RALLY_PLAN.md).
 
@@ -71,37 +91,7 @@ Local ball tracking is available for full sources and individual highlight event
 
 ## 1. Overall architecture
 
-```
-highlight_creator/
-├── backend/
-│   ├── main.py        # FastAPI app — routes, SSE progress, project CRUD, file picker/browser
-│   ├── ball.py        # Local tracking jobs, cache validation and ASS trail overlays
-│   └── render.py      # ffmpeg pipeline: probe → intro → real/slow → concat
-├── frontend/
-│   ├── index.html     # 4 cards: Setup · Player · Highlight Events · Render
-│   ├── app.js         # State, capture (I/O), timeline, projects, SSE, undo, file browser
-│   ├── ball.js        # Source and event trail editor and Canvas preview
-│   └── style.css      # Dark theme, responsive 3-column grid
-├── tracking/          # Optional GPU worker, model loaders, trajectory filter and benchmarks
-├── tests/             # Ball Trail regression tests
-├── workspace/
-│   ├── ball/          # Local models, cached tracks, demo fixtures and example renders
-│   ├── raw/           # Optional source location (sources can now live anywhere on disk)
-│   ├── output/        # Rendered highlight files
-│   ├── projects/      # Saved projects (JSON)
-│   └── temp/          # Intermediate segments (auto-cleaned after each job)
-├── sounds/
-│   ├── slow_motion.mp3  # Background music for every slow-motion segment (auto-loop)
-│   └── library/         # Background-music library for the final output (user-droppable mp3/m4a/wav) + CREDITS.md
-├── requirements.txt   # fastapi, uvicorn, pillow, jinja2, python-multipart
-├── setup-ball.bat     # Optional Python 3.12 CUDA environment and BallTrack weights
-├── setup-detectors.bat # Optional BlurBall and TrackNetV3 models
-└── start.bat          # 1-click launcher: venv → deps → uvicorn :8770
-```
-
-**Stack:** Python 3.10+ · FastAPI 0.115 · Uvicorn · Pillow · FFmpeg (NVENC h264) · Vanilla JS (no framework)
-
----
+The [module map](README.md#phát-triển) tracks the current source layout. The editor runs in the browser, FastAPI coordinates projects and renders, and the optional AI workers run in a separate environment. Cached detections are independent of user edits. Measurements remain on the source clock when clips are trimmed or reordered.
 
 ## 2. Completed features
 
@@ -198,8 +188,8 @@ highlight_creator/
 
 ### DevOps / Launcher
 - [x] Limit Uvicorn reloads to `backend/`. Each tracking job starts a separate worker so changes to tracking scripts take effect on the next job.
-- [x] `start.bat` 1-click: auto-create venv, install deps, check ffmpeg, free port :8770, open the app in Google Chrome (`:open_browser`, falls back to the Windows default browser when Chrome is missing — 2026-11-02) ([start.bat](start.bat))
-- [x] Auto-restart loop (max 50) + clear cache between restarts ([start.bat:89-120](start.bat#L89-L120))
+- [x] `start.bat` 1-click: auto-create venv, install deps, check ffmpeg, check port 8770, open the app in Google Chrome (`:open_browser`, falls back to the Windows default browser when Chrome is missing — 2026-11-02) ([start.bat](start.bat))
+- [x] Auto-restart loop (max 50) + clear cache between restarts ([start.bat](start.bat))
 
 ---
 
@@ -207,8 +197,8 @@ highlight_creator/
 
 ### Missing
 - [ ] **`start` shell script** for Linux/macOS — the `start` file is empty (only `start.bat` exists)
-- [ ] **README / install guide** — no official README yet
-- [ ] **Broader test coverage** — extend the Ball Trail suite to general rendering, path validation and automated browser workflows.
+- [x] [README and setup guide](README.md)
+- [ ] **Broader test coverage** — cover path validation, preview synchronization and trim controls in the browser.
 - [ ] **Job history** — closing the tab loses everything; old jobs aren't viewable (`GET /api/outputs` exists, not wired)
 - [x] ~~**Background music on the output**~~ — DONE v1.6: royalty-free library + music strip in Preview (live audition), music/original volume, fade in/out, loop-to-fill, auto-ducking. NOTE: applies to the main render only, **not** the per-event Export / Export + Replay; one global track (no per-section music / multi-track yet); upload-your-own deferred
 - [ ] **Audio post-processing** — no loudness normalize / fade between *segments* (music fade in/out exists; per-segment crossfade does not)
@@ -317,7 +307,7 @@ First: **hard-refresh the browser** (Ctrl+Shift+R) so the new frontend loads (ba
 0. ~~**Commit v1.4 / v1.5**~~ — DONE: v1.4 `6db33b8`, v1.5 `e18f0b1` + `5cd6ca4` (all on `master`). ~~No git remote configured~~ — remote `origin` added + pushed 2026-10-10 (https://github.com/bathao/highlight_creater)
 0b. ~~**Commit v1.6**~~ — DONE `2e562a1` (background music; code + `CREDITS.md`). Library audio is gitignored (large binaries, ship separately like `slow_motion.mp3`). Pushed to GitHub 2026-10-10
 0c. **Music — remaining roadmap**: upload-your-own track (`POST /api/music-upload`); a real music **lane on the CapCut output timeline** (offset/trim the track, multiple sections); music on the per-event Export; per-track loudness normalize
-1. **Write README.md** with screenshots + a workflow demo GIF
+1. Add screenshots and a short workflow demo to [the setup guide](README.md).
 2. **Create a `start` shell script** for Linux/macOS users (if cross-platform is needed)
 3. **Add `pytest`** tests for `render._atempo_chain`, `render._expected_total_duration`, source/project path validation
 4. **Thumbnail in the event table** — generate a small JPEG at each event's middle frame

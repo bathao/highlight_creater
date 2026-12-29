@@ -2,17 +2,17 @@
 from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
-from collections import deque
 import hashlib
 import json
 import math
 import os
 from pathlib import Path
-from . import ball_speed
 import re
-import subprocess
 import tempfile
 import threading
+
+from . import ball_speed
+from .worker_process import run_worker
 
 ROOT = Path(__file__).resolve().parents[1]
 STORE = ROOT / 'workspace' / 'ball'
@@ -58,43 +58,9 @@ def load(key, source=None, start=None, end=None):
 
 
 def _worker(job, args, update, on_range=None):
-    process = subprocess.Popen(
-        [str(PYTHON), '-X', 'utf8', str(WORKER), str(job.video_path), *args],
-        cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        text=True, encoding='utf8', errors='replace',
-        creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-    errors = deque(maxlen=4)
-
-    def report():
-        with process.stdout as stream:
-            for line in stream:
-                try:
-                    event = json.loads(line)
-                    if on_range and isinstance(event, dict) and 'completed_range' in event:
-                        on_range(event['completed_range'])
-                        continue
-                    percent, message = event
-                    update(float(percent), str(message))
-                except (ValueError, TypeError):
-                    errors.append(line.strip())
-
-    reader = threading.Thread(target=report, daemon=True)
-    reader.start()
-    while process.poll() is None:
-        if job.cancel.wait(.1):
-            # Only this worker and the private Ollama instance it may have started.
-            if os.name == 'nt':
-                subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'],
-                               capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
-            if process.poll() is None:
-                process.kill()
-            process.wait()
-            break
-    reader.join()
-    if job.cancel.is_set():
-        raise RuntimeError('Tracking cancelled')
-    if process.returncode:
-        raise RuntimeError(' '.join(errors)[-450:] or 'Ball tracking worker failed')
+    command = [str(PYTHON), '-X', 'utf8', str(WORKER), str(job.video_path), *args]
+    run_worker(command, ROOT, job.cancel, update, on_range=on_range,
+               failure='Ball tracking worker failed')
 
 
 def track_ranges(job, ranges, region, corners, update):
@@ -114,17 +80,9 @@ def track_ranges(job, ranges, region, corners, update):
         batch_data = dict(ranges=list(missing.values()), corners=corners)
         (folder/'ranges.json').write_text(json.dumps(batch_data), encoding='utf8')
         pending = dict(enumerate(missing.items()))
-        failures = []
-
-        def save(index):
-            try:
-                save_range(index)
-                del pending[index]
-            except Exception as exc:
-                failures.append(exc)
 
         def save_range(index):
-            key, (start, end) = pending[index]
+            key, (start, end) = pending.pop(index)
             if rally_key(start, end) != key:
                 raise ValueError('Source changed while tracking')
             tmp = folder/f'{index}.json'
@@ -137,9 +95,7 @@ def track_ranges(job, ranges, region, corners, update):
 
         # Publish each completed rally immediately so a later cancellation or
         # server restart does not discard minutes of work.
-        _worker(job, ['0', '0', 'batch', batch, '--region', json.dumps(region)], update, save)
-        if failures:
-            raise failures[0]
+        _worker(job, ['0', '0', 'batch', batch, '--region', json.dumps(region)], update, save_range)
         if pending:
             raise RuntimeError('Ball tracking stopped before reporting all rallies.')
     return [key if file_for(key).is_file() else None for key in keys]

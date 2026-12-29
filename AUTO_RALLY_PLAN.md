@@ -1,5 +1,11 @@
 # Auto Rally · Kế hoạch cắt gọn một trận bóng bàn
 
+## Bảo trì và kiểm thử hồi quy · 30/12/2026
+
+Đã tách thời gian lấy mẫu, đọc tín hiệu và chỉnh biên khỏi phần nhận diện rally. [Sơ đồ module và lệnh chạy](README.md#phát-triển) chỉ rõ nơi cần sửa. So với `e48d3e4`, toàn bộ 691 bản ghi trước lọc của 9 cấu hình trên 6 source khớp, kể cả thời gian, thống kê và nhãn giao lại. Các cấu hình có thể dùng chung một trận.
+
+Khi sửa thuật toán, dùng `tests.check_rallies` với báo cáo gốc và cache tương ứng. Nếu có thay đổi chủ đích, ghi lại ID gốc, thời gian trên source và số thứ tự trong project sau lọc. Xem lại hình ảnh ở cả hai biên. Giữ riêng báo cáo cũ để so sánh.
+
 ## Bóng đi rộng khi mất dấu VĐV · Hồ Hoàng Anh #46
 
 - [x] Đối chiếu #46 của bản `235913_3052ab` (ID gốc 47) với video và dữ liệu bóng. Clip dừng ở 20:29.275, bóng đã quay lại bàn sau khi VĐV gần ra khỏi vùng nhận diện.

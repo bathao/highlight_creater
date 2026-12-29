@@ -151,8 +151,6 @@ let clips = [];          // [{id, start, end, slowmo, video}] — each clip carr
 let captureStart = null; // number | null
 let currentVideo = null; // video currently loaded in the player (source for NEW clips)
 let videoFps = 30;
-let currentJobId = null;
-let currentEventSource = null;
 let nextClipId = 1;
 let clipUndoStack = []; // snapshots of `clips` taken before destructive edits
 let outHeight = 0;        // target output height (px); 0 = native source height
@@ -1268,7 +1266,10 @@ async function loadBrowse(path) {
     renderBrowse(data);
   } catch (e) {
     els.browseStatus.textContent = "";
-    els.browseList.innerHTML = `<div class="browse-empty">Cannot open folder:<br>${(e.message || e).toString().slice(0, 200)}</div>`;
+    const message = document.createElement("div");
+    message.className = "browse-empty";
+    message.textContent = "Cannot open folder. " + String(e.message || e).slice(0, 200);
+    els.browseList.replaceChildren(message);
   }
 }
 
@@ -1306,8 +1307,11 @@ function renderBrowse(data) {
     const size = e.is_dir ? "" : `<span class="b-size">${e.size_mb} MB</span>`;
     row.innerHTML = `
       <span class="b-icon">${e.is_dir ? "📁" : "🎬"}</span>
-      <span class="b-name" title="${e.path.replace(/"/g, "&quot;")}">${e.name}</span>
+      <span class="b-name"></span>
       ${size}`;
+    const name = row.querySelector(".b-name");
+    name.title = e.path;
+    name.textContent = e.name;
     row.addEventListener("click", () => {
       if (e.is_dir) loadBrowse(e.path);
       else pickVideo(e.path);
@@ -1904,8 +1908,8 @@ els.clipsBody.addEventListener("click", (e) => {
     case "down":        moveToIndex(id, row.sectionRowIndex + 1); break;
     case "preview":     previewClip(clip); break;
     case "trail":       window.ballTrail.open(clip); break;
-    case "export":      exportSingleClip(clip, false); break;
-    case "exportSlow":  exportSingleClip(clip, true); break;
+    case "export":      videoExport.exportSingleClip(clip, false); break;
+    case "exportSlow":  videoExport.exportSingleClip(clip, true); break;
   }
 });
 
@@ -3245,7 +3249,7 @@ function refreshRenderSummary() {
   const sources = sourceList();
   const allHaveSource = clips.length > 0 && clips.every(c => c.video);
   const ok = allHaveSource;
-  els.renderBtn.disabled = renderBusy || !ok;
+  els.renderBtn.disabled = videoExport.busy || !ok;
   els.previewOutputBtn.disabled = !ok;
   $("textTab").disabled = $("musicTab").disabled = !ok;
 
@@ -3532,345 +3536,6 @@ function flashTopMessage(msg) {
   _topMsgTimer = setTimeout(() => {
     if (captureStart === null) els.captureStatus.textContent = "";
   }, 2200);
-}
-
-// ---- Render ---------------------------------------------------------
-// One export at a time: a second concurrent job would hijack the progress UI
-// (Cancel then only reaches the newest job) and two same-second exports could
-// even write the same output filename.
-let renderBusy = false;
-function guardRenderBusy() {
-  if (renderBusy) {
-    flashTopMessage("An export is already running — wait or cancel it first");
-    return true;
-  }
-  renderBusy = true;
-  return false;
-}
-
-async function exportSingleClip(clip, includeSlowmo) {
-  const clipVideo = clip.video || currentVideo;
-  if (!clipVideo) {
-    alert("Pick a source video first");
-    return;
-  }
-  if (!(clip.end > clip.start)) {
-    alert("Invalid clip");
-    return;
-  }
-  // Under "auto for all", sources never shown in the player may still be
-  // waiting for their level — finish that before taking the busy flag
-  // (guardRenderBusy both checks and sets it, so it must run once).
-  await ensureAllAutoLevels();
-  if (guardRenderBusy()) return;
-  els.renderBtn.disabled = true;
-  els.cancelBtn.disabled = false;
-  els.progressBox.classList.remove("hidden");
-  els.resultBox.classList.add("hidden");
-  els.progressFill.style.width = "0%";
-  els.progressFill.style.background = "";
-  els.progressPct.textContent = "0%";
-  const idx = clips.findIndex(c => c.id === clip.id) + 1;
-  const modeLabel = includeSlowmo ? "Real + Slow-mo" : "Real-speed";
-  els.progressStage.textContent = `Exporting clip ${idx} (${modeLabel})…`;
-  els.progressMsg.textContent = "";
-  els.progressBox.scrollIntoView({ block: "nearest" });
-
-  try {
-    const body = {
-      video: clipVideo,
-      start: clip.start,
-      end: clip.end,
-      include_slowmo: !!includeSlowmo,
-      trail: clip.trail,
-      slow_percent: parseInt(els.slowSlider.value, 10),
-      label: `clip${idx}`,
-      out_height: outHeight || 0,
-      ...exportBrightness(clipVideo),
-      crop: getCrop(clipVideo),
-    };
-    const res = await fetch("/api/export-clip", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) {
-      const t = await res.text();
-      throw new Error(t || `HTTP ${res.status}`);
-    }
-    const data = await res.json();
-    currentJobId = data.job_id;
-    listenProgress(currentJobId);
-  } catch (e) {
-    showRenderError(e.message || String(e));
-  }
-}
-
-// Export the source now viewing as one file with its look burned in
-// (brightness/colour + crop, at the chosen output resolution) -- the whole
-// video, or only its From -> To part when one is set. Same busy guard,
-// progress box and result handling as the per-event exports.
-async function exportFullSource() {
-  if (!currentVideo) { flashTopMessage("Pick a source video first"); return; }
-  await ensureAllAutoLevels();   // an auto level may still be pending for this source
-  if (guardRenderBusy()) return;
-  const video = currentVideo;
-  els.renderBtn.disabled = true;
-  els.cancelBtn.disabled = false;
-  els.progressBox.classList.remove("hidden");
-  els.resultBox.classList.add("hidden");
-  els.progressFill.style.width = "0%";
-  els.progressFill.style.background = "";
-  els.progressPct.textContent = "0%";
-  const b = getBrightness(video);
-  const look = [b ? `brightness ${b > 0 ? "+" : ""}${b}%` : "", getCrop(video) ? "crop" : "",
-                sourceTrails[video]?.enabled ? "ball trail" : "",
-                sourceTrails[video]?.speed ? "ball speed" : ""]
-    .filter(Boolean).join(" + ");
-  const trim = getTrim(video);   // null = the whole video
-  const what = trim
-    ? `part ${fmtClock(trim.start)} → ${trim.end !== null ? fmtClock(trim.end) : "end"}`
-    : "full source";
-  els.progressStage.textContent = `Exporting ${what}${look ? ` (${look})` : ""}…`;
-  els.progressMsg.textContent = baseName(video);
-  els.progressBox.scrollIntoView({ block: "nearest" });
-
-  try {
-    const body = {
-      video,
-      out_height: outHeight || 0,
-      ...exportBrightness(video),
-      crop: getCrop(video),
-      trail: sourceTrails[video],
-      start: trim ? trim.start : null,   // seconds on the source; null = from the start
-      end: trim ? trim.end : null,       // null = to the end
-    };
-    const res = await fetch("/api/export-source", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) {
-      const t = await res.text();
-      throw new Error(t || `HTTP ${res.status}`);
-    }
-    const data = await res.json();
-    currentJobId = data.job_id;
-    listenProgress(currentJobId);
-  } catch (e) {
-    showRenderError(e.message || String(e));
-  }
-}
-
-function chooseHighlightExport(info, trackingInfo, analyze = false) {
-  const dialog = $("highlightExport");
-  $("highlightExportTitle").textContent = analyze ? "Analyze & Export" : "Export highlight video";
-  $("highlightExportInfo").textContent = info;
-  $("highlightTrackInfo").textContent = trackingInfo;
-  const full = dialog.querySelector('[value="full"]');
-  const clean = dialog.querySelector('[value="clean"]');
-  full.hidden = !analyze;
-  clean.hidden = analyze;
-  const first = analyze ? full : clean;
-  dialog.returnValue = "";
-  return new Promise(resolve => {
-    dialog.addEventListener("close", () => {
-      const choice = dialog.returnValue;
-      resolve([first.value,"tracked","both"].includes(choice) ? choice : "cancel");
-    }, {once:true});
-    dialog.showModal();
-    first.focus();
-  });
-}
-
-function highlightTracking(choice, setup) {
-  if (choice === "clean" || choice === "full") return undefined;
-  const {color, width, opacity, ms} = setup?.ball_track || {};
-  return {
-    video: setup?.video, area: setup?.area, corners: setup?.corners,
-    ball_track: {color, width, opacity, ms}, tracked_only: choice === "tracked",
-  };
-}
-
-async function startRender() {
-  if (!clips.length) return;
-  // Validate clips
-  for (const c of clips) {
-    if (!(c.end > c.start)) {
-      alert("Invalid clip — check Start/End.");
-      return;
-    }
-    if (!c.video) {
-      alert("An event has no source video — delete it and mark again.");
-      return;
-    }
-  }
-  const setup = rallySetup?.area && rallySetup.corners?.length === 4 &&
-    clips.some(c => c.video === rallySetup.video) ? rallySetup : null;
-  const choice = await chooseHighlightExport(
-    `${clips.length} events · ${resShortLabel(outHeight)} · Current edit`,
-    setup ? "BallTrack uses the area and table saved in Auto Rally." :
-      "BallTrack uses the full frame for events without a saved trail.");
-  if (choice === "cancel") return;
-  await ensureAllAutoLevels();
-  await submitHighlight({
-    video: currentVideo || clips[0]?.video || "",
-    clips: clips.map(c => ({
-      start: c.start, end: c.end, slowmo: c.slowmo !== false, video: c.video,
-      trail: choice !== "clean" ? c.trail : c.trail?.speed ? {...c.trail, enabled:false} : undefined,
-      ...exportBrightness(c.video), crop: getCrop(c.video),
-    })),
-    rally_tracking: highlightTracking(choice, setup),
-    slow_percent: parseInt(els.slowSlider.value, 10),
-    intro_seconds: parseFloat(els.introSeconds.value || "0"),
-    tournament: els.tournament.value,
-    player1: els.player1.value,
-    player2: els.player2.value,
-    out_height: outHeight || 0,
-    texts: textsPayload(),
-    music: musicPayload(),
-  });
-}
-
-async function submitHighlight(body) {
-  if (guardRenderBusy()) return;
-  els.renderBtn.disabled = true;
-  els.cancelBtn.disabled = false;
-  els.progressBox.classList.remove("hidden");
-  els.resultBox.classList.add("hidden");
-  els.progressFill.style.width = "0%";
-  els.progressFill.style.background = "";
-  els.progressPct.textContent = "0%";
-  els.progressStage.textContent = "Initializing…";
-  els.progressMsg.textContent = "";
-
-  try {
-    const res = await fetch("/api/render", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    if (!res.ok) {
-      const t = await res.text();
-      throw new Error(t || `HTTP ${res.status}`);
-    }
-    const data = await res.json();
-    currentJobId = data.job_id;
-    listenProgress(currentJobId);
-  } catch (e) {
-    showRenderError(e.message || String(e));
-  }
-}
-
-function listenProgress(jobId) {
-  if (currentEventSource) { currentEventSource.close(); currentEventSource = null; }
-  const es = new EventSource(`/api/progress/${jobId}`);
-  currentEventSource = es;
-  es.onmessage = (ev) => {
-    try {
-      const p = JSON.parse(ev.data);
-      els.progressFill.style.width = `${p.percent}%`;
-      els.progressPct.textContent = `${p.percent.toFixed(1)}%`;
-      els.progressStage.textContent = p.stage || p.status;
-      els.progressMsg.textContent = p.message || "";
-      if (p.status === "done") {
-        es.close(); currentEventSource = null;
-        showResult(p);
-      } else if (p.status === "cancelled") {
-        es.close(); currentEventSource = null;
-        showRenderCancelled();
-      } else if (p.status === "error") {
-        es.close(); currentEventSource = null;
-        showRenderError(p.error || p.message || "Unknown error");
-      }
-    } catch (e) { /* ignore */ }
-  };
-  es.onerror = () => {
-    // Transient drops auto-retry (readyState CONNECTING). A CLOSED stream
-    // never retries — e.g. the dev server restarted mid-render and the job
-    // registry is gone (404) — so resolve the UI instead of hanging forever.
-    if (es.readyState !== EventSource.CLOSED) return;
-    if (currentEventSource === es) currentEventSource = null;
-    resolveJobAfterStreamLoss(jobId);
-  };
-}
-
-// The progress stream died for good: poll the job once and settle the UI —
-// show the final state if the job finished, re-attach if it's still running,
-// or surface an error if the job is gone (server restart kills the render).
-async function resolveJobAfterStreamLoss(jobId) {
-  if (currentJobId !== jobId) return;   // a newer job took over the UI
-  try {
-    const res = await fetch(`/api/job/${jobId}`);
-    if (res.ok) {
-      const p = await res.json();
-      if (p.status === "done") return showResult(p);
-      if (p.status === "cancelled") return showRenderCancelled();
-      if (p.status === "error") return showRenderError(p.error || p.message || "Render failed");
-      setTimeout(() => { if (currentJobId === jobId) listenProgress(jobId); }, 1000);
-      return;
-    }
-  } catch (e) { /* server unreachable — fall through */ }
-  showRenderError("Render job lost (server restarted?) — check the output folder, then export again.");
-}
-
-function showResult(result) {
-  renderBusy = false;
-  currentJobId = null;
-  els.progressBox.classList.add("hidden");
-  els.resultBox.classList.remove("hidden");
-  const files = new Set([result.output_file, result.tracked_highlight_file].filter(Boolean));
-  els.resultFilename.replaceChildren(...Array.from(files, filename => {
-    const line = document.createElement("code");
-    line.textContent = filename;
-    return line;
-  }));
-  $("resultTitle").textContent = result.tracked_highlight_file ? result.message : "Done";
-  refreshRenderSummary();
-}
-
-async function openOutputFolder() {
-  try {
-    const res = await fetch("/api/open-folder/output", { method: "POST" });
-    if (!res.ok) throw new Error(await res.text());
-  } catch (e) {
-    alert(`Cannot open folder: ${e.message || e}`);
-  }
-}
-
-function showRenderError(msg) {
-  renderBusy = false;
-  currentJobId = null;
-  els.progressStage.textContent = "❌ Error";
-  els.progressMsg.textContent = msg;
-  els.progressFill.style.background = "linear-gradient(90deg, #d83a3a 0%, #ff7a4a 100%)";
-  refreshRenderSummary();
-  els.cancelBtn.disabled = false;
-}
-
-// A clean cancel: hide the progress box and return to a ready state so the user
-// can adjust and re-export (not a failure — no red error left on screen).
-function showRenderCancelled() {
-  renderBusy = false;
-  els.progressBox.classList.add("hidden");
-  els.progressFill.style.background = "";
-  els.progressFill.style.width = "0%";
-  refreshRenderSummary();
-  els.cancelBtn.disabled = false;
-  currentJobId = null;
-  flashTopMessage("Export cancelled.");
-}
-
-async function cancelRender() {
-  if (!currentJobId) return;
-  // Immediate feedback — the backend kills ffmpeg within a beat, then the SSE
-  // "cancelled" status resets the UI via showRenderCancelled().
-  els.cancelBtn.disabled = true;
-  els.progressStage.textContent = "Cancelling…";
-  els.progressMsg.textContent = "";
-  try {
-    await fetch(`/api/job/${currentJobId}/cancel`, { method: "POST" });
-  } catch (e) { /* ignore */ }
 }
 
 // ---- Wire up --------------------------------------------------------
@@ -4278,8 +3943,8 @@ els.clearClips.addEventListener("click", () => {
 
 els.undoClipBtn.addEventListener("click", undoClips);
 
-els.renderBtn.addEventListener("click", startRender);
-els.exportSourceBtn.addEventListener("click", exportFullSource);
+els.renderBtn.addEventListener("click", videoExport.startRender);
+els.exportSourceBtn.addEventListener("click", videoExport.exportFullSource);
 els.trimStartBtn.addEventListener("click", () => setTrimFromPlayhead("start"));
 els.trimEndBtn.addEventListener("click", () => setTrimFromPlayhead("end"));
 els.trimResetBtn.addEventListener("click", () => {
@@ -4301,8 +3966,8 @@ for (const [input, side] of [[els.trimStart, "start"], [els.trimEnd, "end"]]) {
     }
   });
 }
-els.cancelBtn.addEventListener("click", cancelRender);
-els.openFolderBtn.addEventListener("click", openOutputFolder);
+els.cancelBtn.addEventListener("click", videoExport.cancelRender);
+els.openFolderBtn.addEventListener("click", videoExport.openOutputFolder);
 els.newRenderBtn.addEventListener("click", () => {
   els.resultBox.classList.add("hidden");
   els.progressBox.classList.add("hidden");

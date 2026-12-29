@@ -4,6 +4,11 @@ from pathlib import Path
 
 import numpy as np
 
+if __package__:
+    from .rally_timing import HZ, blocks
+else:
+    from rally_timing import HZ, blocks
+
 
 def enabled(cfg):
     return cfg.get('segmentation') == 'experimental' and len(cfg.get('players') or []) == 2
@@ -59,8 +64,8 @@ def shirt_path(cache, index):
 def read_shirts(cfg, cache):
     """Read colors independently of the zones, which can change between runs."""
     colors = []
-    for i in range(int(np.ceil((cfg['end'] - cfg['start']) / 60))):
-        count = round(min(60, cfg['end'] - cfg['start'] - 60*i) * 10)
+    for i, _, seconds in blocks(cfg):
+        count = round(seconds * HZ)
         path = shirt_path(cache, i)
         block = json.loads(path.read_text(encoding='utf8')) if path.exists() else []
         colors.extend((block + [[]]*count)[:count])
@@ -146,7 +151,7 @@ class Shirts:
 
 def initial_shirts(cfg, detections, colors, seated):
     """Pick torso samples near the actual drawing frame, not the start of game 1."""
-    index = round(10 * (cfg.get('setup_frame', cfg['start']) - cfg['start']))
+    index = round(HZ * (cfg.get('setup_frame', cfg['start']) - cfg['start']))
     samples = []
     for l,t,r,b in cfg['players']:
         observations = []

@@ -1,8 +1,11 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-if not exist ".venv-ball\Scripts\python.exe" call setup-ball.bat
-if not exist "workspace\ball\models\balltrack_best.pth" call setup-ball.bat
+if not exist ".venv-ball\Scripts\python.exe" (
+    call setup-ball.bat || exit /b 1
+) else if not exist "workspace\ball\models\balltrack_best.pth" (
+    call setup-ball.bat || exit /b 1
+)
 if not exist "workspace\ball\models\balltrack_best.pth" exit /b 1
 set "PY=.venv-ball\Scripts\python.exe"
 set "WEIGHTS=workspace\ball\models\yolo26s-pose.pt"

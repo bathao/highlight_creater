@@ -1,16 +1,16 @@
 """Orchestrate local rally detection and export without replacing the open edit."""
-from collections import deque
 import csv
 from dataclasses import replace
 import hashlib
 import json
 from pathlib import Path
 import re
-import subprocess
 import threading
 import time
 
 from . import ball, render
+from .storage import write_project
+from .worker_process import run_worker
 
 ROOT = ball.STORE / 'rallies'
 WORKER = ball.ROOT / 'tracking' / 'rally_worker.py'
@@ -31,33 +31,13 @@ def detect(job, cfg, cache):
     cache.mkdir(parents=True, exist_ok=True)
     settings = cache/'input.json'
     settings.write_text(json.dumps(cfg), encoding='utf8')
-    proc = subprocess.Popen(
-        [str(ball.PYTHON), '-u', str(WORKER), str(cache)], cwd=ball.ROOT,
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-        encoding='utf8', errors='replace', creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-    errors = deque(maxlen=4)
 
-    def read():
-        with proc.stdout as stream:
-            for line in stream:
-                try:
-                    pct,msg = json.loads(line)
-                    job.percent = round(.78*float(pct),2)
-                    job.message = msg
-                except (ValueError,TypeError):
-                    errors.append(line.strip())
-    thread = threading.Thread(target=read,daemon=True)
-    thread.start()
-    while proc.poll() is None:
-        if job.cancel.wait(.2):
-            proc.kill()
-            proc.wait()
-            break
-    thread.join()
-    if job.cancel.is_set():
-        raise RuntimeError('Cancelled')
-    if proc.returncode:
-        raise RuntimeError(' '.join(errors)[-640:] or 'Rally detection failed')
+    def update(percent, message):
+        job.percent = round(.78*percent, 2)
+        job.message = message
+
+    command = [str(ball.PYTHON), '-u', str(WORKER), str(cache)]
+    run_worker(command, ball.ROOT, job.cancel, update, failure='Rally detection failed')
     if cache != cache_dir(cfg):
         raise RuntimeError('Source changed during analysis. Choose the video again.')
     return json.loads((cache/'events.json').read_text(encoding='utf8'))
@@ -125,8 +105,7 @@ def write_csv(project, path, skipped=()):
 
 
 def save_project(projects, project):
-    with (projects/(project['name']+'.json')).open('x', encoding='utf8') as file:
-        json.dump(project, file, ensure_ascii=False, indent=2)
+    write_project(projects/(project['name']+'.json'), project)
 
 
 def run(job, cfg, projects, look=None):
@@ -154,7 +133,7 @@ def run(job, cfg, projects, look=None):
                 project['auto_rally'] = dict(cfg, let_recovery=recovery)
             # Keep original observations independent of user edits to clip handles.
             report = ROOT / (name+'.json')
-            report.write_text(json.dumps(project,indent=2,ensure_ascii=False),encoding='utf8')
+            write_project(report, project)
             # Renderer scratch space is cleared on every server restart.
             csv_dir = ROOT / 'temp'
             csv_dir.mkdir(exist_ok=True)

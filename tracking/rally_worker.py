@@ -10,14 +10,14 @@ import numpy as np
 
 if __package__:
     from . import rally_players
+    from .rally_timing import HZ as RATE, blocks
 else:
     import rally_players
+    from rally_timing import HZ as RATE, blocks
 
 STORE = Path(__file__).resolve().parents[1] / 'workspace' / 'ball'
 MODEL = STORE / 'models' / 'yolo26s-pose.pt'
 SHA = 'a083adb42303728ae14c4bd6bd56d80da46f82fb2564dbd6f31dcc92ea321646'
-RATE = 10
-BLOCK = 60
 FLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
 
@@ -130,12 +130,6 @@ def poses(cfg, start, seconds, model, shirts=None):
     if batch:
         flush()
     return results
-
-
-def blocks(cfg):
-    for i in range(int(np.ceil((cfg['end']-cfg['start'])/BLOCK))):
-        start = cfg['start']+i*BLOCK
-        yield i, start, min(BLOCK, cfg['end']-start)
 
 
 def extract_pose(cfg, cache):
