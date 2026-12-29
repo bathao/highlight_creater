@@ -9,7 +9,7 @@ from unittest.mock import patch
 import numpy as np
 
 from backend import auto_rally, ball, render
-from tracking.rally import intervals, players, segment
+from tracking.rally import intervals, players, segment, serve_lead_in
 
 
 def fixture(n=120, serves=(10,72)):
@@ -23,6 +23,82 @@ def fixture(n=120, serves=(10,72)):
         flight[t+10:t+21]=True
     return (dict(video='test.mp4',start=92.,end=92.+n/10),
             (sides,sides.copy(),np.zeros((n,2)),flight,flight.copy(),flight.copy()))
+
+
+class ServeLeadInTests(unittest.TestCase):
+    def serve(self, flight_at=29, hidden=True):
+        cfg, signals = fixture(100, (30,))
+        cfg.update(segmentation='experimental',
+                   corners=[[.3,.6],[.7,.6],[.6,.5],[.4,.5]],
+                   players=[[.12,.25,.38,.75],[.62,.25,.88,.75]])
+        receiver, server, xy, flying, cross, _ = signals
+        receiver[1,10:30] = .8
+        if hidden:
+            server[0,10:30] = 0
+        xy[:] = np.nan
+        xy[flight_at-1:flight_at+4] = [[x,.55] for x in (.68,.63,.55,.47,.39)]
+        flying[flight_at:flight_at+4] = cross[flight_at:flight_at+4] = True
+        return cfg, signals
+
+    def test_hidden_server_on_either_side_changes_only_clip_in(self):
+        cfg, signals = self.serve()
+        baseline, = segment(dict(cfg, segmentation='classic'), signals)
+        self.assertEqual(baseline['start'], 95.25)
+        self.assertEqual(segment(dict(cfg, players=[]), signals), [baseline])
+        cut, = segment(cfg, signals)
+        self.assertEqual(cut, dict(baseline, start=93.6))
+        # Swap players and mirror the flight. No audio is required.
+        signals[2][:,0] = 1 - signals[2][:,0]
+        silent = np.zeros_like(signals[5])
+        mirrored = (signals[1], signals[0], *signals[2:5], silent)
+        self.assertEqual(segment(cfg, mirrored), [dict(cut, onsets=0)])
+        for result in (baseline, cut):
+            project = auto_rally.project_data(dict(cfg, highlight_seconds=1.5), [result], 'toss')
+            self.assertEqual(auto_rally.highlight_indices(project), [])
+
+    def test_visible_server_toss_and_already_covered_stance(self):
+        cfg, signals = self.serve(flight_at=36, hidden=False)
+        self.assertEqual(segment(cfg, signals)[0]['start'], 94.3)
+        cfg, signals = self.serve(flight_at=41, hidden=False)
+        self.assertEqual(segment(cfg, signals), segment(dict(cfg, players=[]), signals))
+
+    def test_single_missing_position_needs_consistent_travel_on_both_sides(self):
+        cfg, signals = self.serve()
+        _, _, xy, flying, cross, _ = signals
+        xy[30] = np.nan
+        flying[30:32] = cross[30:32] = False
+        self.assertEqual(segment(cfg, signals)[0]['start'], 93.6)
+        xy[32,0] = .59  # A reversal across the gap could be another ball.
+        self.assertEqual(segment(cfg, signals)[0]['start'], 95.25)
+        xy[32,0] = .39
+        cross[32] = False
+        self.assertEqual(segment(cfg, signals)[0]['start'], 95.25)
+
+    def test_weak_or_unrelated_motion_does_not_move_the_cut(self):
+        for case in ('no stance', 'tracking gap', 'other table', 'jitter', 'slow roll', 'pass'):
+            with self.subTest(case=case):
+                cfg, signals = self.serve(flight_at=23 if case == 'pass' else 29)
+                receiver, _, xy, _, cross, _ = signals
+                if case == 'no stance':
+                    receiver[1,10:30] = 0
+                elif case == 'tracking gap':
+                    xy[30:32] = np.nan
+                elif case == 'other table':
+                    cross[29:33] = False
+                elif case == 'jitter':
+                    xy[28:33,0] = [.6,.4,.6,.4,.6]
+                elif case == 'slow roll':
+                    xy[28:33,0] = np.linspace(.54, .46, 5)
+                self.assertEqual(segment(cfg, signals), segment(dict(cfg, players=[]), signals))
+
+    def test_match_start_and_previous_clip_are_hard_limits(self):
+        lateral = np.full(40, np.nan)
+        lateral[9:14] = [.45,.3,.1,-.1,-.3]
+        cross = np.zeros(40, dtype=bool)
+        cross[10:14] = True
+        waiting = np.arange(40) < 9
+        for lower, expected in ((0, 0), (4, 4), (6, 17), (10, 17)):
+            self.assertEqual(serve_lead_in(17, 30, lower, lateral, cross, cross, waiting), expected)
 
 
 class ExperimentalSegmentationTests(unittest.TestCase):

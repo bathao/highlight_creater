@@ -14,6 +14,7 @@ window.autoRally = (() => {
   detection.onchange=()=>{
     localStorage.setItem(detectionKey,detection.value);
     updateDetectionNote();
+    if (dialog.open) guide();
   };
   updateDetectionNote();
   const tools=[...$("rallyTools").querySelectorAll("[data-tool]")];
@@ -59,11 +60,13 @@ window.autoRally = (() => {
       tool==="area" ? "Drag around the table and both players. Leave space for movement." :
       tool==="corners" && cfg.corners.length<4 ?
         "Click both ends of a long edge first, then continue around the table. "+count.corners+"/4" :
-      cfg.players.length===1 ? "Draw the second player zone, or clear Players for automatic assignment." :
+      cfg.players.length===1 ? "Frame the other player from head to feet, or clear Players for automatic assignment." :
       tool==="players" && cfg.players.length<2 ?
-        "Optional · Draw a zone at each end of the table. Clear both to assign automatically. "+count.players+"/2" :
+        "Optional · Frame each player from head to feet. Avoid including seated officials." :
       !cfg.area ? "Choose Area and drag around both players." :
       cfg.corners.length!==4 ? "Mark four tabletop corners, starting with a long edge." :
+      cfg.players.length===2 && detection.value==="experimental" ?
+        "Ready · Keep both players in their boxes on this frame to sample shirt colors." :
       "Ready · "+(cfg.players.length===2?"Two player zones selected.":"Players will be assigned automatically.");
   }
   function paint() {

@@ -8,6 +8,11 @@ import sys
 
 import numpy as np
 
+if __package__:
+    from . import rally_players
+else:
+    import rally_players
+
 STORE = Path(__file__).resolve().parents[1] / 'workspace' / 'ball'
 MODEL = STORE / 'models' / 'yolo26s-pose.pt'
 SHA = 'a083adb42303728ae14c4bd6bd56d80da46f82fb2564dbd6f31dcc92ea321646'
@@ -71,15 +76,35 @@ def load_pose():
     return YOLO(str(MODEL))
 
 
-def poses(cfg, start, seconds, model):
+def shirt_samples(image, people):
+    """Median BGR from the inner torso, in the same order as the pose rows."""
+    if not people:
+        return []
+    joints = np.asarray(people)[:, 5:].reshape(-1, 13, 3)
+    torso = joints[:, [1, 2, 7, 8]]
+    reliable = (torso[:, :, 2].min(axis=1) >= .4)
+    # Sample between the shoulders and hips, staying away from arms and shorts.
+    levels = np.linspace(.18, .72, 5)[None, :, None, None]
+    sides = torso[:, None, :2, :2]*(1-levels) + torso[:, None, 2:, :2]*levels
+    across = np.linspace(.24, .76, 5)[None, None, :, None]
+    grid = sides[:, :, :1]*(1-across) + sides[:, :, 1:]*across
+    h, w = image.shape[:2]
+    x, y = (grid * [w, h]).astype(int).reshape(len(people), -1, 2).transpose(2, 0, 1)
+    reliable &= (np.ptp(y, axis=1) >= 2) & (np.ptp(x, axis=1) >= 2)
+    pixels = image[y.clip(0, h-1), x.clip(0, w-1)]
+    colors = np.partition(pixels, 12, axis=1)[:, 12].tolist()
+    return [c if ok else None for c, ok in zip(colors, reliable)]
+
+
+def poses(cfg, start, seconds, model, shirts=None):
     w, h = 960, 540
     l,t,r,b = (round(q*n) for q,n in zip(cfg['area'], (w,h,w,h)))
-    results, batch = [], []
+    results, batch, originals = [], [], []
 
     def flush():
         predictions = model.predict(batch, imgsz=640, device=0, half=True, verbose=False,
                                     conf=.24, max_det=10, rect=True)
-        for prediction in predictions:
+        for index, prediction in enumerate(predictions):
             boxes = prediction.boxes.data.cpu().numpy()
             joints = prediction.keypoints.data.cpu().numpy()
             people = []
@@ -91,10 +116,15 @@ def poses(cfg, start, seconds, model):
                     row.extend([round(float((x+l)/w),4), round(float((y+t)/h),4), round(float(c),2)])
                 people.append(row)
             results.append(people)
+            if shirts is not None:
+                shirts.append(shirt_samples(originals[index], people))
         batch.clear()
+        originals.clear()
 
     for image in frames(cfg,start,seconds,w,h,RATE):
         batch.append(np.ascontiguousarray(image[t:b,l:r]))
+        if shirts is not None:
+            originals.append(image)
         if len(batch)==16:
             flush()
     if batch:
@@ -110,14 +140,26 @@ def blocks(cfg):
 
 def extract_pose(cfg, cache):
     model = None
+    use_shirts = rally_players.enabled(cfg)
     for i,start,seconds in blocks(cfg):
         file = cache / f'pose-{i:04d}.json'
+        colors = rally_players.shirt_path(cache, i)
         if not file.exists():
             if model is None:
                 model = load_pose()
-            save(file,poses(cfg,start,seconds,model))
+            shirts = [] if use_shirts else None
+            people = poses(cfg,start,seconds,model,shirts)
+            if use_shirts:
+                save(colors, shirts)
+            save(file, people)
+        elif use_shirts and not colors.exists():
+            # Upgrade cached runs without repeating YOLO, BallTrack or audio analysis.
+            people = json.loads(file.read_text(encoding='utf8'))
+            images = frames(cfg,start,seconds,960,540,RATE)
+            save(colors, [shirt_samples(image, rows) for image, rows in zip(images, people)])
+        label = 'Player poses and shirts' if use_shirts else 'Player poses'
         progress(40*(start+seconds-cfg['start'])/(cfg['end']-cfg['start']),
-                 'Player poses · %.1f min scanned' % ((start+seconds-cfg['start'])/60))
+                 f"{label} · {(start+seconds-cfg['start'])/60:.1f} min scanned")
 
 
 def ball_samples(cfg, start, seconds, model):

@@ -8,6 +8,11 @@ from pathlib import Path
 
 import numpy as np
 
+if __package__:
+    from . import rally_players
+else:  # rally_worker.py is run as a standalone script
+    import rally_players
+
 HZ = 10
 
 
@@ -38,13 +43,20 @@ def read_data(cfg, cache):
     return poses, balls, np.array(sound)
 
 
-def players(cfg, detections):
+def players(cfg, detections, colors=None, play=None):
     # The first two corners describe one long edge. Associate by table end,
     # not by identity, so swapping ends between games requires no reset.
     a,b,c,d = np.array(cfg['corners'])
     mid = np.array([(a+d)/2, (b+c)/2])
     width = max(np.ptp([a[0],b[0],c[0],d[0]]), .08)
     zones = cfg.get('players') or []
+    adaptive = rally_players.enabled(cfg)
+    if adaptive:
+        seated = rally_players.seated_people(detections)
+        if colors is None:
+            colors = [[] for _ in detections]
+        initial = rally_players.initial_shirts(cfg, detections, colors, seated)
+        shirts = rally_players.Shirts(initial)
     anchor = mid.copy()
     anchor[:,0] += (mid[:,0]-mid[:,0].mean())*.68
     for k,(l,t,r,v) in enumerate(zones):
@@ -53,9 +65,14 @@ def players(cfg, detections):
     selected = np.zeros((len(detections),2,44))
     for i,people in enumerate(detections):
         choices = []
+        if adaptive:
+            samples = [None if c is None else np.asarray(c, dtype=float) for c in colors[i]]
+            if len(samples) != len(people):
+                samples = [None] * len(people)
+            trusted = [None, None]
         for j,row in enumerate(people):
             l,t,r,v,conf = row[:5]
-            if v-t < .08 or conf < .3:
+            if v-t < .08 or conf < .3 or (adaptive and seated[i][j]):
                 continue
             pos = np.array([(l+r)/2,t+.55*(v-t)])
             for k in (0,1):
@@ -67,14 +84,31 @@ def players(cfg, detections):
                     x,y,u,w = zones[k]
                     if not (x <= pos[0] <= u and y <= pos[1] <= w):
                         cost += .5
-                choices.append((cost-.22*conf,j,k,pos))
+                cost -= .22*conf
+                if cost > 1.22:
+                    continue
+                # Color breaks ties between plausible candidates. It cannot
+                # select someone outside the spatial gate or veto a shirt change.
+                rank = cost
+                if adaptive:
+                    height = w-y
+                    rank += .35*abs(v-w)/height + .20*abs(v-t-height)/height
+                    rank -= shirts.preference(k, samples[j])
+                choices.append((rank,j,k,pos))
         used = set()
-        for cost,j,k,pos in sorted(choices,key=lambda z:z[0]):
-            if cost>1.22 or j in used or selected[i,k,4]:
+        for _,j,k,pos in sorted(choices,key=lambda z:z[0]):
+            if j in used or selected[i,k,4]:
                 continue
             used.add(j)
             selected[i,k]=people[j]
+            if (adaptive and i and samples[j] is not None
+                    and sum(side == k for _,_,side,_ in choices) == 1
+                    and rally_players.moving_player(selected[i,k], selected[i-1,k], zones[k])):
+                trusted[k] = samples[j]
             last[k]=pos
+        # Do not learn bystanders during breaks or while the other end is empty.
+        if adaptive and (play is None or play[i]) and min(selected[i,:,4]) > .4:
+            shirts.update(trusted)
         for k in (0,1):
             if not selected[i,k,4]:
                 last[k] = .75*last[k]+.25*anchor[k]
@@ -123,10 +157,80 @@ def near_table(xy, centre, span, depth):
     return (np.abs(xy[:,0]-centre[0])<span*.49)&(np.abs(xy[:,1]-centre[1])<.58*depth+.055)
 
 
+def recover_serve(first, exchanges, exchange, obscured_ready, lower):
+    """A hidden server can make a later crouch look like the start of the point."""
+    for start, stop in exchanges:
+        if start >= first:
+            break
+        # Only rewind inside the same exchange, never over a previous cut.
+        if start < lower + 8 or stop + 2 < first or first - start < 9:
+            continue
+        lead = exchange[start:first]
+        if lead.sum() >= 5 and lead.mean() > .4 and obscured_ready[max(lower, start-15):start].sum() >= 3:
+            return start - 8
+    return first
+
+
+def serve_flights(left, right, lateral, flying, cross):
+    """Yield runs of at least four ball positions, preferring continuous tracks."""
+    dx = np.diff(lateral[left:right])
+    flights = []
+    for step in (dx, -dx):
+        moving = (step > .035) & (step < .45) & flying[left+1:right]
+        for a, b in intervals(moving):
+            # Each step belongs to its destination sample.
+            if b - a >= 3:
+                flights.append((a + left + 1, b + left + 1))
+    yield from sorted(flights)
+
+    # A single lost sample is tolerable only between two real steps at
+    # the table. Check direction and per-bin travel across the gap too.
+    for gap in range(left + 2, right - 2):
+        if not np.isnan(lateral[gap]) or not (cross[gap-1] and cross[gap+2]):
+            continue
+        x = lateral[[gap-2, gap-1, gap+1, gap+2]]
+        speed = np.diff(x) / [1, 2, 1] * np.sign(x[-1] - x[0])
+        if ((speed > .035) & (speed < .45)).all():
+            yield gap - 1, gap + 3
+
+
+def serve_lead_in(first, finish, lower, lateral, flying, cross, waiting):
+    """Find an earlier editing handle for a confirmed point, in 100 ms bins.
+
+    A crouching server can disappear until the first return. Look for a
+    directional flight near the table after a stationary receiver. Lateral
+    positions are relative to the table centre, in units of its image width.
+    """
+    left = max(lower, first - 45)
+    right = min(finish, first + 12)
+    for a, b in serve_flights(left, right, lateral, flying, cross):
+        if a < first - 26 or a > first + 4:
+            continue
+        if cross[a:b].sum() < 2 or abs(lateral[b-1] - lateral[a-1]) < .22:
+            continue
+        if not (np.abs(lateral[a:b]) < .23).any():
+            continue
+        # Discard a pass followed by a break before the actual point.
+        if any(y - x > 6 for x, y in intervals(~cross[b:first+1])):
+            continue
+        start = max(left, a - 23)
+        for u, v in reversed(intervals(waiting[start:a], bridge=2)):
+            u, v = start + u, start + v
+            if v < a - 13:
+                break
+            if waiting[u:v].sum() < 4:
+                continue
+            # A stance still held at the estimated serve is already covered.
+            if v >= first:
+                break
+            # Keep the toss and at least part of the preceding stance when
+            # available, without including the whole pre-serve routine.
+            return max(u, min(a - 13, v - 6))
+    return first
+
+
 def evidence(cfg, cache):
     poses, balls, sound = read_data(cfg,cache)
-    picked = players(cfg,poses)
-    body_a, body_b = [body(picked[:,k]) for k in (0,1)]
     centre, span, depth = table_geometry(cfg)
     xy = np.full((len(balls),2),np.nan)
     for i,hits in enumerate(balls):
@@ -141,6 +245,12 @@ def evidence(cfg, cache):
     near = near_table(xy, centre, span, depth)
     cross = flying & near & (np.abs(delta[:,0])>span*.035)
     hit = (sound>1.8).astype(float)
+    colors, play = None, None
+    if rally_players.enabled(cfg):
+        colors = rally_players.read_shirts(cfg, cache)
+        play = smooth(cross, 5) > .15
+    picked = players(cfg, poses, colors, play)
+    body_a, body_b = [body(picked[:,k]) for k in (0,1)]
     return body_a,body_b,xy,flying,cross,hit
 
 
@@ -197,11 +307,18 @@ def segment(cfg, inputs):
         (motion>.26) & (ready>.17) & ((smooth(hit,4)>.10) | (smooth(flying,4)>.20)))
     pause_evidence = ~exchange
     experimental = cfg.get('segmentation') == 'experimental'
+    adaptive = rally_players.enabled(cfg)
     if experimental:
         # Missing poses alone cannot establish a pause before a new serve.
         # Only bridge an existing rally if the ball keeps moving and normal
         # activity resumes within 1.5 s. Never use a bridge to start a rally.
         obscured = (va * vb == 0)
+        if adaptive:
+            obscured_ready = obscured & (np.maximum(ra, rb) > .5)
+            exchanges = intervals(exchange, 4)
+            centre, span, _ = table_geometry(cfg)
+            lateral = (xy[:,0] - centre[0]) / span
+            waiting = (np.maximum(ra, rb) > .4) & (motion < .23) & (smooth(cross, 2) < .25)
         pause_evidence = pause_evidence & ~obscured
         resumes = np.zeros(n, dtype=bool)
         for left, _ in intervals(activity):
@@ -266,6 +383,12 @@ def segment(cfg, inputs):
 
     output=[]
     for i,(a,b,reason) in enumerate(spans):
+        if adaptive and reason == 'serve':
+            lower_bin = (int(np.ceil((output[-1]['end'] + .45 - cfg['start'])*HZ))
+                         if output else 0)
+            earlier = recover_serve(a, exchanges, exchange, obscured_ready, lower_bin)
+            if earlier < a:
+                a, reason = earlier, 'flight'
         # Look back from the quiet interval for the final flight. Include
         # a brief follow-through, not the full look-ahead used to confirm it.
         detected = np.flatnonzero(flying[a:b])
@@ -282,6 +405,12 @@ def segment(cfg, inputs):
         end = min(cfg['end'],round(finish+.30,3))
         if end-start<.5 or serve<lower:
             continue
+        if adaptive:
+            # Apply only to accepted clips. Preparation time must not affect
+            # point detection, the measured duration or highlight selection.
+            earliest = int(np.ceil((lower - cfg['start']) * HZ))
+            lead = serve_lead_in(a, b, earliest, lateral, flying, cross, waiting)
+            start = max(lower, min(start, round(cfg['start'] + lead/HZ, 3)))
         output.append(dict(start=start,end=end,serve=serve,finish=finish,reason=reason,
                            confidence='high' if reason=='serve' and cross[a:b].sum()>=3 else 'review',
                            crossings=int(cross[a:b].sum()), onsets=int(hit[a:b].sum())))

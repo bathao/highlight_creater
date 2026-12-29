@@ -2,8 +2,10 @@
 
 ## 2026-12-29 · Auto Rally Experimental
 
-- [ ] Fix player selection when seated scorekeepers overlap the two marked zones. Follow the [implementation and review checklist](AUTO_RALLY_PLAN.md#nhan-dien-vdv) for pose, motion and adaptive shirt color across shirt changes and end switches.
-- [ ] Verify the DuongChiThanh match against source footage, compare FQuang and Vinh cuts, and confirm Classic remains unchanged.
+- [x] Use pose, motion and adaptive shirt color to distinguish players from seated scorekeepers in Experimental with two player zones.
+- [x] [Recover the start of the serve](AUTO_RALLY_PLAN.md#giu-giao-bong) from the waiting stance and first ball flight, including when one player is hidden. Keep preparation time out of Highlight selection.
+- [ ] Validate the measured serve time separately from the clip start. Check the effect on Play and borderline Highlights. Review let serves using player actions and ball motion even when there is no scoreboard.
+- [ ] Review the [DuongChiThanh and FQuang cuts](AUTO_RALLY_PLAN.md#nhan-dien-vdv) across all sets. Check a real shirt change and verify missed serves, false positives and end switches.
 
 ## 2026-12-26 · Auto Rally beta review
 

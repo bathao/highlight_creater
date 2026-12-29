@@ -2,38 +2,74 @@
 
 **26/12/2026 · Bản beta đã chạy trọn trận QVinh.** Phạm vi là đánh đơn, một file gốc, camera cố định bên hông hoặc xéo từ phía sau người chơi. Toàn bộ phân tích và xuất video chạy trên máy. Các mục 1–6 bên dưới ghi lại thiết kế và mục tiêu kiểm chứng, bao gồm cả những phần còn phải thử thêm.
 
-<a id="nhan-dien-vdv"></a>
-## Việc cần làm · Nhận diện đúng hai VĐV trong Experimental · 29/12/2026
+<a id="giu-giao-bong"></a>
+## Giữ trọn động tác giao bóng trong Experimental · 29/12/2026
 
-**Đã xác minh lỗi. Chưa triển khai thuật toán mới.** Mục tiêu là theo đúng hai người đang thi đấu tại bàn đã chọn, kể cả khi họ rời vùng đã vẽ, đổi sân hoặc thay áo. Giữ nguyên Classic để đối chiếu và quay lại khi cần.
+**Mục tiêu.** Trên bản Full Rallies Dương Chí Thành `f66b0e` có 72 pha, #2, #10, #26 và #41 bắt đầu sau khi VĐV xa đã giao. Ở #4 và #12, VĐV gần cũng mất phần tung bóng. Khi một người cúi thấp, bộ dò có thể nhận cú trả đầu tiên làm mốc giao bóng. Đệm cố định 0,45 giây cũng có thể thiếu với cú tung cao.
+
+- [x] Với Experimental có hai vùng Players, dò ngược tối đa 4,5 giây từ mốc giao ước tính của từng pha bằng dữ liệu đã quét. Tìm tư thế chờ của ít nhất một VĐV và đường bóng gần giữa bàn theo một trong hai hướng. Kiểm tra khoảng ngắt để tránh kéo nhầm bóng của pha trước vào clip.
+- [x] Chỉ mở rộng đầu clip khi có đủ bằng chứng. Giới hạn tại cuối clip trước và `Game 1 start`. Giữ nguyên cách tính thời lượng, ngưỡng Highlight, điểm kết thúc, Classic và chế độ không vẽ Players. Không phụ thuộc bảng điểm. Pha 03:27 nằm trước mốc 03:30.184 của project này nên nằm ngoài phạm vi.
+- [x] Kiểm thử mất dấu VĐV, tung bóng cao, nhiễu bàn bên, thiếu tín hiệu và các giới hạn thời gian. So sánh từng pha với Dương Chí Thành, FQuang và Vinh, kiểm tra lại Highlight #4 và #5 của Vinh.
+- [x] Lưu project riêng, rà khung đầu của 72 clip cũ và 22 clip đã đổi. [Xem 22 đoạn giao bóng](workspace/ball/rallies/temp/Review_DuongChiThanh_Serves.mp4). Màu xanh đánh dấu phần bổ sung, màu vàng bắt đầu tại điểm cắt cũ.
+
+### Kết quả và giới hạn
+
+[Full Rallies Dương Chí Thành · 72 pha · 05:34,88](workspace/output/Full_Rallies_Experimental_1128_DuongChiThanh_Serves_Review_20261229_121752.mp4) đã xuất ở 2688 × 1512, 59,94 fps và kiểm tra giải mã toàn bộ hình, tiếng. Có thể xem nhanh pha #2 ở 00:03,69, #10 ở 00:36,50, #26 ở 01:49,20 và #41 ở 02:57,90 trên bản ghép này.
+
+Mở **Load saved project** → `Rally_Experimental_1128_DuongChiThanh_Serves_Review`. Giữ thiết lập hình ảnh của `f66b0e`. Đầu clip #2 lùi từ 03:43.234 về 03:41.584. Ở #33 có người đi ngang che một phần động tác trên video gốc. Các clip đổi mốc là #2, #4, #10, #12, #14, #16, #17, #24, #26, #27, #33, #34, #40, #41, #43–48, #53 và #54.
+
+| Nguồn đối chiếu | Rally | Highlight | Thay đổi so với bản trước |
+|---|---:|---:|---|
+| Dương Chí Thành `f66b0e` | 72 | 13 trên 5 giây | 22 clip thêm 0,45–2,35 giây, tổng 30 giây. Trong nhóm Highlight có #33, #41 và #46 theo số thứ tự Full Rallies. |
+| FQuang `Players_Review` | 131 | 19 trên 5 giây | Giữ nguyên từng điểm cắt. |
+| Vinh `abda6f` | 86 | 32 trên 4,5 giây | Giữ nguyên từng điểm cắt, gồm Highlight #4 và #5 đã duyệt. |
+
+Trong 8 cấu hình đã lưu của Dương Chí Thành, FQuang, Vinh và QVinh, Classic và Experimental không vẽ Players cho kết quả trùng từng pha với `694e68e`. Có 66 bài kiểm thử tự động đã qua. Khi mô phỏng xóa ngẫu nhiên 10% mẫu bóng trong 50 lần trên cùng 72 mốc, số pha giữ được phần mở rộng trung bình tăng từ 18,2 lên 19,56 trong 22 pha. Bộ dò chỉ nối qua một mẫu mất nếu hai phía đều thấy bóng di chuyển cùng hướng gần bàn. Đây là phép thử độ ổn định của bước chỉnh đầu clip. Chưa có nhãn độc lập cho toàn bộ cú giao.
+
+Phần đệm mới áp dụng cho cả Full Rallies và Highlight khi dùng các điểm cắt mới. Mốc `serve` vẫn có thể muộn hơn cú giao thực tế, nên **Play** có thể thấp hơn thời lượng thi đấu. Nếu thiếu bằng chứng, hệ thống giữ nguyên điểm cắt trước đó. Bản này chưa xử lý riêng các pha giao lại do chạm lưới.
+
+<a id="nhan-dien-vdv"></a>
+## Nhận diện hai VĐV trong Experimental · 29/12/2026
+
+**Đã triển khai, chờ kiểm chứng thêm trên video thật.** Chọn Experimental và vẽ hai vùng Players trên khung hình thấy rõ cả hai người, từ đầu đến chân nếu có thể. Giữ khung hình này khi bấm Analyze & Export. Classic và chế độ tự chọn người khi bỏ qua Players giữ cách xử lý cũ.
 
 ### Lỗi trên trận Dương Chí Thành
 
-Hai lần phân tích `1128_DuongChiThanh_3-1.MP4` (project `752733` và `777463`, bắt đầu lúc 03:30.184) đều lưu đủ hai vùng **Players**. Trong `tracking/rally.py`, hàm `players()` ưu tiên người ở gần tâm vùng và vị trí đã chọn trước đó. Khi VĐV di chuyển ra ngoài, người ghi điểm có thể được chọn liên tiếp. Điểm sẵn sàng chung cao nhất chỉ đạt 0,458, dưới ngưỡng 0,49 để xác nhận giao bóng. Cả hai pha tìm được đều dựa vào đường bóng.
+Hai lần phân tích `1128_DuongChiThanh_3-1.MP4` (project `752733` và `777463`, bắt đầu lúc 03:30.184) đều lưu đủ hai vùng **Players**. Ở bản `694e68e`, hàm `players()` ưu tiên người ở gần tâm vùng và vị trí đã chọn trước đó. Khi VĐV di chuyển ra ngoài, người ghi điểm có thể được chọn liên tiếp. Điểm sẵn sàng chung cao nhất chỉ đạt 0,458, dưới ngưỡng 0,49 để xác nhận giao bóng. Cả hai pha tìm được đều dựa vào đường bóng.
 
 | Thử nghiệm trên cùng dữ liệu | Số rally |
 |---|---:|
-| Classic và Experimental hiện tại | 2 mỗi chế độ |
+| Classic và Experimental ở bản `694e68e` | 2 mỗi chế độ |
 | Chỉ nhận người nằm trong vùng đã vẽ | 28 |
 | Lọc theo vị trí mép dưới khung người, điều chỉnh riêng cho góc quay này | 72 |
 
-**72 là kết quả mô phỏng chưa được duyệt.** Cần đối chiếu với video gốc để đếm pha thật, pha bị bỏ sót và pha nhận nhầm. [Xem các khung hình đối chiếu tại 08:42, 16:40 và 25:21](workspace/ball/rallies/temp/DuongChiThanh_player_check_777463.mp4). Khung đỏ là lựa chọn hiện tại, khung xanh là lựa chọn thử nghiệm.
+Kết quả mô phỏng dùng để chẩn đoán lỗi. Cần đối chiếu với video gốc để đếm pha thật, pha bị bỏ sót và pha nhận nhầm. [Xem các khung hình đối chiếu tại 08:42, 16:40 và 25:21](workspace/ball/rallies/temp/DuongChiThanh_player_check_777463.mp4). Khung đỏ là lựa chọn cũ, khung xanh là mô phỏng.
 
-### Thứ tự triển khai
+### Đã triển khai và kiểm tra
 
-- [ ] **Khởi tạo từ hai vùng Players.** Tại `setup_frame`, chọn người phù hợp ở mỗi đầu bàn. Ước lượng chiều cao, vị trí chân và lấy mẫu màu áo từ phần thân giữa vai và hông trên video gốc. Nếu bị che, tìm mẫu rõ ở các khung lân cận. Giữ cách chọn tự động khi người dùng bỏ qua Players.
-- [ ] **Theo dõi qua nhiều khung hình.** Kết hợp vị trí so với bàn, chiều cao theo góc nhìn, di chuyển chân, động tác đánh bóng và vị trí trước đó. Giảm ưu tiên người ngồi cố định lâu, kể cả khi họ ở trong vùng đã vẽ. Phân biệt người ghi điểm với VĐV đang cúi thấp chờ giao bóng.
-- [ ] **Dùng màu áo ngay từ đầu.** Ưu tiên màu áo khi mẫu rõ và dễ phân biệt. Giảm trọng số khi hai áo giống nhau, ánh sáng đổi hoặc phần thân bị che. Giữ mẫu suốt trận nếu vẫn phù hợp, không tự xóa theo thời gian hoặc số set.
-- [ ] **Cập nhật mẫu an toàn.** Chỉ học thêm màu khi vị trí, tư thế và chuyển động cùng xác nhận VĐV qua nhiều khung hình. Tạm dừng cập nhật khi mất dấu hoặc có nhiều ứng viên. Tránh học nhầm màu áo người ghi điểm hay người ở bàn bên.
-- [ ] **Nhận lại người sau giờ nghỉ.** Khi đổi sân, thử ghép hai mẫu áo với hai đầu bàn theo cả hai cách. Nếu VĐV thay áo, giảm dần ảnh hưởng của mẫu cũ và xác nhận mẫu mới bằng các tín hiệu độc lập với màu. Cho phép đổi sân và thay áo cùng lúc.
-- [ ] **Tận dụng dữ liệu đã quét.** Trong `tracking/rally_worker.py`, lưu riêng mẫu màu theo từng người và khung hình. Bổ sung mẫu còn thiếu cho cache cũ, dùng lại dữ liệu tư thế, bóng và âm thanh. Đo thời gian chạy lần đầu và khi dùng lại cache.
+- [x] **Khởi tạo từ hai vùng Players.** Tại `setup_frame`, chọn người phù hợp ở mỗi đầu bàn. Ước lượng chiều cao, vị trí chân và lấy mẫu màu áo từ phần thân giữa vai và hông trên video gốc. Nếu bị che, tìm mẫu rõ ở các khung lân cận. Giữ cách chọn tự động khi người dùng bỏ qua Players.
+- [x] **Theo dõi qua nhiều khung hình.** Kết hợp vị trí so với bàn, chiều cao theo góc nhìn, di chuyển chân, động tác đánh bóng và vị trí trước đó. Giảm ưu tiên người ngồi cố định lâu, kể cả khi họ ở trong vùng đã vẽ. Phân biệt người ghi điểm với VĐV đang cúi thấp chờ giao bóng.
+- [x] **Dùng màu áo ngay từ đầu.** Ưu tiên màu áo khi mẫu rõ và dễ phân biệt. Giảm trọng số khi hai áo giống nhau, ánh sáng đổi hoặc phần thân bị che. Giữ mẫu suốt trận nếu vẫn phù hợp, không tự xóa theo thời gian hoặc số set.
+- [x] **Cập nhật mẫu an toàn.** Chỉ học thêm màu khi vị trí, tư thế và chuyển động cùng xác nhận VĐV qua nhiều khung hình. Tạm dừng cập nhật khi mất dấu hoặc có nhiều ứng viên. Tránh học nhầm màu áo người ghi điểm hay người ở bàn bên.
+- [x] **Nhận lại người sau giờ nghỉ.** Khi đổi sân, thử ghép hai mẫu áo với hai đầu bàn theo cả hai cách. Nếu VĐV thay áo, giảm dần ảnh hưởng của mẫu cũ và xác nhận mẫu mới bằng các tín hiệu độc lập với màu. Cho phép đổi sân và thay áo cùng lúc.
+- [x] **Tận dụng dữ liệu đã quét.** Trong `tracking/rally_worker.py`, lưu riêng mẫu màu theo từng người và khung hình. Bổ sung mẫu còn thiếu cho cache cũ, dùng lại dữ liệu tư thế, bóng và âm thanh. Đo thời gian chạy lần đầu và khi dùng lại cache.
+
+### Kết quả chạy trên dữ liệu đã lưu
+
+- **Dương Chí Thành** tăng từ 2 lên 72 rally, có 13 Highlight trên 5 giây. Bật và tắt riêng màu áo cho cùng các điểm cắt. Tư thế và vị trí đã đủ phân biệt hai người ghi điểm trong ba đoạn đối chiếu. Khi một VĐV bị khuất lúc giao, Experimental còn kiểm tra chuỗi bóng qua bàn ngay trước mốc bắt đầu ước tính. Cách này giữ lại phần đầu pha #38 ở 14:08. Các pha khôi phục theo đường bóng được đánh dấu `review`.
+- Mở **Load saved project** → `Rally_Experimental_1128_DuongChiThanh_Players_Review` hoặc [xem bốn pha #21, #38, #47 và #69](workspace/ball/rallies/temp/Review_DuongChiThanh_Experimental_Players.mp4). Pha cuối phát hiện được kết thúc ở 26:05. Không phát sinh thêm pha trong đoạn cuối khi bàn bên vẫn chơi.
+- **FQuang** có 131 rally và 19 Highlight trên 5 giây. So với bản trước, hai đoạn #79 và #80 nối lại thành một pha liên tục từ 26:18.506 đến 26:27.656. #18 dài thêm 0,6 giây và #41 ngắn đi 0,2 giây. Đối chiếu theo thời gian gốc vì thứ tự sau #79 đã thay đổi. Mở `Rally_Experimental_1215_FQuang_Players_Review`. Khi tắt riêng màu áo, tổng số pha giữ nguyên nhưng có 6 pha khác kết quả.
+- Trên máy thử, bổ sung màu cho cache cũ của trận Dương Chí Thành mất khoảng 3 phút 42 giây. Phân tích lại từ cache đầy đủ mất khoảng 3,4 giây, chưa tính dựng video. Với video mới, mẫu màu được lấy khi quét tư thế. Thay áo và đổi sân đồng thời đã được kiểm tra bằng dữ liệu mô phỏng, còn cần đối chiếu trên video có người thực sự thay áo.
+
+- **Vinh** giữ nguyên toàn bộ 86 rally, 32 Highlight trên 4,5 giây và các điểm cắt #4, #5 đã duyệt. Với cả ba nguồn, kết quả Classic trùng khớp bản `694e68e` khi so sánh từng pha.
 
 ### Kiểm chứng trước khi chốt
 
-- [ ] Bổ sung kiểm thử trong `tests/test_rally.py` cho áo không đổi suốt trận, thay áo sau 1–2 set, đổi sân, áo trùng màu, che khuất, thiếu mẫu màu và người ngồi lọt vào vùng Players.
-- [ ] **Dương Chí Thành** dùng lại thiết lập `777463`. Xem đúng người tại ba mốc trên và kiểm tra từng set. So sánh khi bật và tắt tín hiệu màu áo để đo riêng hiệu quả của màu. Kiểm tra cả lúc bàn chính đã nghỉ nhưng bàn bên vẫn chơi.
-- [ ] **FQuang và Vinh** đối chiếu từng điểm cắt thay đổi với các mốc bên dưới. Kiểm tra kỹ Full Rallies #10, #18, #33, #41, #73, #113 của FQuang và Highlight #4, #5 của Vinh. Xác nhận Classic vẫn cho kết quả cũ.
-- [ ] Lưu project thử nghiệm riêng và video đối chiếu để người dùng duyệt. Giữ nguyên các project và video đã xuất.
+- [x] Bổ sung kiểm thử trong `tests/test_rally_players.py` cho áo không đổi suốt trận, thay áo sau 1–2 set, đổi sân, áo trùng màu, che khuất, thiếu mẫu màu và người ngồi lọt vào vùng Players.
+- [x] **Dương Chí Thành** dùng lại thiết lập `777463`, kiểm tra ba mốc nhận nhầm và đoạn sau trận, so sánh khi bật và tắt màu áo.
+- [x] So sánh từng điểm cắt FQuang và Vinh với bản trước và chạy lại Classic trên cả ba nguồn.
+- [ ] Duyệt thủ công từng set Dương Chí Thành, các đoạn FQuang đã thay đổi và một video có VĐV thay áo. Số rally phát hiện được chưa phải số pha đã xác nhận.
+- [x] Lưu project thử nghiệm riêng và video đối chiếu để người dùng duyệt. Giữ nguyên các project và video đã xuất.
 
 ## Thử nghiệm giữ pha khi mất dấu người chơi · 28/12/2026
 
@@ -84,7 +120,7 @@ Với nguồn đã thiết lập Auto Rally, BallTrack chỉ tìm bóng trong **
 ### Thời lượng từng rally
 
 - `clips[i].rally.serve` là thời điểm ước tính bắt đầu động tác giao. `finish` là thời điểm ước tính pha đã ngã ngũ, sau khi xem tiếp để xác nhận. Cả hai tính bằng giây từ đầu file raw. `duration = finish - serve` được lưu ngay khi phân tích, độc lập với độ dài clip. Mỗi pha có `id`, `reason`, `confidence` và số mẫu tín hiệu hỗ trợ.
-- **Play** trong danh sách event hiển thị thời lượng pha. Rê chuột để xem mốc gốc. Dấu * gợi ý kiểm tra biên. `clip.start` và `clip.end` là điểm dựng, có thể đệm 0,45 giây trước và 0,30 giây sau. Chỉnh điểm dựng, đổi thứ tự hoặc bật replay không tính lại số đo. Ví dụ pha đầu QVinh giao lúc 94,1 giây, kết thúc lúc 95,7 giây, chơi 1,6 giây và clip dài 2,35 giây.
+- **Play** trong danh sách event hiển thị thời lượng pha. Rê chuột để xem mốc gốc. Dấu * gợi ý kiểm tra biên. `clip.start` và `clip.end` là điểm dựng, thường đệm 0,45 giây trước và 0,30 giây sau. Experimental với hai vùng Players có thể [lùi riêng đầu clip để giữ động tác giao bóng](#giu-giao-bong). Chỉnh điểm dựng, đổi thứ tự hoặc bật replay không tính lại số đo. Ví dụ pha đầu QVinh giao lúc 94,1 giây, kết thúc lúc 95,7 giây, chơi 1,6 giây và clip dài 2,35 giây.
 - `workspace/projects/<tên>.json` là bản chỉnh sửa được. `workspace/ball/rallies/<tên>.json` giữ bản phân tích gốc. `workspace/ball/rallies/temp/<tên>.csv` giữ `rally_id`, `serve_s`, `finish_s`, `rally_duration_s`, các biên và độ dài clip ban đầu, mức tin cậy và lý do. Các tệp này có ngay cả khi dựng video bị gián đoạn sau khi phân tích xong.
 
 ### Đã kiểm tra và giới hạn
