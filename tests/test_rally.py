@@ -106,6 +106,48 @@ class PointReviewTests(unittest.TestCase):
         project = auto_rally.project_data(self.cfg, [event], 'short')
         self.assertEqual(auto_rally.highlight_indices(project), [])
 
+    def test_late_seed_after_exchange_restores_play_instead_of_dead_time(self):
+        self.near[1,6:12] = .8
+        self.flight(13, 24)
+        self.flight(26, 34)
+        self.xy[26:34,0] = self.xy[26:34,0][::-1]
+        event, = self.review()
+        self.assertEqual((event['start'], event['serve']), (92., 93.1))
+        self.assertEqual((event['finish'], event['end']), (96., 96.3))
+        self.assertEqual(event['crossings'], 19)
+        self.flight(41, 44)  # New play in the seed.
+        self.assertEqual(self.review(), [self.clip])
+        self.flying[41:44] = self.cross[41:44] = False
+        self.flight(26, 34)  # No reverse direction.
+        self.assertEqual(self.review(), [self.clip])
+
+    def test_fast_drive_follows_secondary_peaks_to_the_hidden_player(self):
+        self.clip.update(finish=98., end=98.3)
+        self.flight(44, 59)
+        self.near[0,59:70] = 0
+        self.far[2,63:65] = .8
+        self.xy[62:66] = [[.56,.48], [.42,.55], [.63,.53], [.64,.54]]
+        self.flying[63:65] = self.cross[63:65] = True
+        balls = [[] for _ in self.xy]
+        balls[64] = [[.63,.53,.9], [.28,.51,.6]]
+        balls[65] = [[.64,.54,.9], [.09,.49,.6]]
+        balls[66] = [[.10,.37,.6]]
+
+        def detect():
+            return refine_points(self.cfg, self.inputs, [self.clip], balls)[0]
+
+        self.assertEqual(self.review(), [self.clip])
+        self.assertEqual(detect()['end'], 99.4)
+        self.cfg['players'].reverse()  # Wrong end obscured.
+        self.assertEqual(detect(), self.clip)
+        self.cfg['players'].reverse()
+        for i in (64, 65, 66):
+            sample = balls[i].pop()
+            self.assertEqual(detect(), self.clip)
+            balls[i].append(sample)
+        self.far[2] = 0
+        self.assertEqual(detect(), self.clip)
+
     def test_respect_start_and_previous_end(self):
         self.far[1,:10] = .7
         self.flight(10,42)
@@ -191,6 +233,104 @@ class PointReviewTests(unittest.TestCase):
         self.xy[63:] = np.nan
         self.flying[63:] = self.cross[63:] = False
         self.assertEqual(self.review(), [self.clip])
+
+    def missing_lob(self):
+        self.clip.update(finish=98., end=98.3)
+        self.flight(44, 58)
+        self.xy[56:59] = [[.50,.55], [.40,.55], [.24,.59]]
+        self.flying[58] = True
+        self.near[0,56:] = 0
+        self.far[1,56:83] = .48
+        # The apex is missing. Ball drops on the right and bounces up.
+        self.xy[73:83,0] = .64
+        self.xy[73:83,1] = [.30,.42,.54,.46,.40,.36,.35,.36,.38,.41]
+        self.flying[74:78] = self.flying[81:83] = True
+        self.far[2,83:85] = .9
+        self.xy[83:89] = [[.63,.45], [.59,.48], [.55,.52], [.53,.54], [.55,.52], [.56,.54]]
+        self.cross[83:87] = self.flying[83:89] = True
+
+    def test_missing_lob_recovers_smash_and_stops_at_reversal(self):
+        self.missing_lob()
+        event, = self.review()
+        self.assertEqual((event['finish'], event['end']), (100.9, 101.2))
+        self.assertEqual(event['crossings'], 18)
+        self.cfg['players'].reverse()
+        self.inputs = (self.far, self.near, *self.inputs[2:])
+        self.assertEqual(self.review(), [event])
+        self.xy[:,0] = 1 - self.xy[:,0]
+        self.cfg['players'].reverse()
+        self.assertEqual(self.review(), [event])
+
+    def test_missing_lob_requires_a_waiting_opponent_bounce_and_drive(self):
+        self.missing_lob()
+        for data, index, replacement in [
+            (self.far, (1, slice(61, 72)), .1),   # Relaxed before ball returned.
+            (self.far, (2, slice(83, 85)), 0),    # No swing.
+            (self.xy, (58, 0), .40),              # No outgoing drive.
+            (self.xy, (73, 1), .52),              # No high descent.
+            (self.xy, (slice(76, 83), 1), .56),   # No bounce.
+            (self.xy, (slice(73, 83), 0), .36),   # Wrong side.
+            (self.xy, (slice(83, 89), 0), .63),   # Ball stays there.
+        ]:
+            original = data[index].copy()
+            data[index] = replacement
+            with self.subTest(index=index, replacement=replacement):
+                self.assertEqual(self.review(), [self.clip])
+            data[index] = original
+
+    def test_missing_lob_respects_next_point_and_source_end(self):
+        self.missing_lob()
+        later = dict(self.clip, start=100.5, serve=101., finish=101.5, end=101.8)
+        first, _ = refine_points(self.cfg, self.inputs, [self.clip, later])
+        self.assertEqual(first, self.clip)
+        self.cfg['end'] = 101.
+        event, = self.review()
+        self.assertEqual(event['end'], 101.)
+
+    def lob_exchange(self):
+        self.clip.update(finish=98., end=98.3)
+        self.flight(44,57)
+        # Both players remain visible. From the camera the ball moves
+        # almost vertically, so there are no further horizontal crossings.
+        self.xy[57:63,0] = np.linspace(.61,.50,6)
+        self.xy[57:63,1] = [.41,.36,.31,.32,.36,.41]
+        self.xy[63:91,0] = .50
+        self.xy[63:91,1] = np.tile([.46,.51,.54,.49],7)
+        self.flying[57:91] = True
+        self.near[2,65:67] = self.near[2,81:83] = .9
+        self.far[2,73:75] = self.far[2,88:90] = .85
+
+    def test_lob_keeps_alternating_returns_and_changes_highlight_selection(self):
+        self.lob_exchange()
+        event, = self.review()
+        self.assertEqual((event['start'], event['serve']), (95.55, 96.))
+        self.assertEqual((event['finish'], event['end']), (101.3, 101.6))
+        self.cfg['highlight_seconds'] = 4
+        project = auto_rally.project_data(self.cfg, [event], 'lob')
+        self.assertEqual(auto_rally.highlight_indices(project), [0])
+
+    def test_no_lob_extension_after_a_miss_or_one_player_gesturing(self):
+        self.lob_exchange()
+        self.far[2] = 0
+        self.assertEqual(self.review(), [self.clip])
+        self.far[2,66] = 1  # Simultaneous motion is not a return.
+        self.assertEqual(self.review(), [self.clip])
+        self.lob_exchange()
+        self.flying[63:71] = False
+        self.assertEqual(self.review(), [self.clip])
+        self.lob_exchange()
+        self.flying[67:76] = False  # Later movement after a break.
+        self.assertEqual(self.review(), [self.clip])
+
+    def test_lob_stops_before_next_clip_and_does_not_cross_source_end(self):
+        self.lob_exchange()
+        later = dict(self.clip, start=100., serve=100.5, finish=101., end=101.3)
+        first, second = refine_points(self.cfg, self.inputs, [self.clip, later])
+        self.assertGreater(first['end'], self.clip['end'])
+        self.assertLessEqual(first['end'], second['start'])
+        self.cfg['end'] = 101.4
+        event, = self.review()
+        self.assertEqual(event['end'], self.cfg['end'])
 
 
 class ServeLeadInTests(unittest.TestCase):

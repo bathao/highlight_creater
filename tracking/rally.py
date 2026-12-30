@@ -100,7 +100,7 @@ def serve_lead_in(first, finish, lower, lateral, flying, cross, waiting):
     return first
 
 
-def segment(cfg, inputs, people=None):
+def segment(cfg, inputs, people=None, balls=None):
     events = _segment(cfg, inputs)
     if events and people is not None and rally_players.enabled(cfg):
         # Restoring a crouch can move the detected release to a later stroke.
@@ -108,7 +108,7 @@ def segment(cfg, inputs, people=None):
         baseline = (body(people[:,0]), body(people[:,1]), *inputs[2:])
         if any(not np.array_equal(inputs[k][0], baseline[k][0]) for k in (0,1)):
             preserve_serve_prep(events, _segment(cfg, baseline), cfg['start'])
-        events = refine_points(cfg, inputs, events)
+        events = refine_points(cfg, inputs, events, balls)
     return events
 
 

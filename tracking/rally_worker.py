@@ -252,10 +252,11 @@ def find_events(cfg, cache):
     else:
         import rally, serve_review
     features, balls, people = rally.observations(cfg, cache)
-    events = rally.segment(cfg, features, people)
+    events = rally.segment(cfg, features, people, balls)
     if events and cfg.get('segmentation') == 'experimental':
         progress(98, 'Checking serves and possible lets')
-        rows = serve_review.review(cfg, events, balls, people)
+        events, rows = serve_review.review_sequence(
+            cfg, events, balls, people, filter_handoffs=rally_players.enabled(cfg))
         for event, row in zip(events, rows, strict=True):
             event['serve_review'] = row
     return events

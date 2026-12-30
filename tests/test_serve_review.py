@@ -31,6 +31,86 @@ def fixture():
     return cfg, cuts, balls, people
 
 
+class HandoffTests(unittest.TestCase):
+    def setUp(self):
+        self.cfg, self.cuts, self.balls, self.people = fixture()
+        self.cfg.update(segmentation='experimental', players=[[.2,.25,.38,.8],[.58,.3,.74,.6]])
+        self.balls[10:24] = [[] for _ in range(14)]
+        for j, x in enumerate(np.linspace(.37, .63, 7)):
+            self.balls[10+j] = [[x,.45,.7]]  # Pass towards the right wrist.
+            self.balls[57+j] = [[x,.45,.7]]  # Return of the next real serve.
+        self.people[19:36,0,1] = .38  # The passer settles into receive.
+
+    def detect(self):
+        with (patch.object(rally, 'observations', return_value=(None, self.balls, self.people)),
+              patch.object(rally, 'segment', side_effect=lambda *_: deepcopy(self.cuts)),
+              patch.object(rally_worker, 'progress')):
+            return rally_worker.find_events(self.cfg, None)
+
+    def test_handoff_removed_before_counting_attempts_and_offline_review_is_lossless(self):
+        old = sr.review(self.cfg, self.cuts, self.balls, self.people)
+        self.assertEqual([r['serving_side'] for r in old], ['left', 'right', 'right'])
+        events = self.detect()
+        self.assertEqual([e['start'] for e in events], [204.,208.])
+        self.assertEqual([e['serve_review']['rally_id'] for e in events], [1,2])
+        self.assertEqual([e['serve_review']['serve_number'] for e in events], [1,2])
+        self.people = self.people[:,::-1]
+        self.assertEqual(self.detect(), events)
+        self.cfg['players'] = []
+        self.assertEqual(len(self.detect()), 3)
+
+    def test_handoff_from_the_right_in_a_mirrored_view(self):
+        self.people[:, :, [0, 2]] = 1 - self.people[:, :, [2, 0]]
+        self.people[:, :, 5::3] = 1 - self.people[:, :, 5::3]
+        for frame in self.balls:
+            for point in frame:
+                point[0] = 1 - point[0]
+        events = self.detect()
+        self.assertEqual([e['start'] for e in events], [204., 208.])
+        self.assertEqual(events[0]['serve_review']['serving_side'], 'left')
+
+    def test_walk_back_can_confirm_a_pass_without_a_visible_catch(self):
+        self.people[:,1,5+5*3+2] = 0
+        self.assertEqual(len(self.detect()), 3)
+        self.people[16:22,0,0:3:2] += .1
+        self.assertEqual(len(self.detect()), 2)
+
+    def test_keep_a_short_serve_with_toss_or_return(self):
+        self.balls[6] = [[.37,.27,.8]]
+        self.assertEqual(len(self.detect()), 3)
+        self.balls[6] = []
+        self.balls[17:24] = deepcopy(self.balls[50:57])
+        self.assertEqual(len(self.detect()), 3)
+
+    def test_delayed_serve_requires_catch_while_walking_away(self):
+        self.cuts.pop()
+        self.cuts[0]['reason'] = 'flight'
+        self.cuts[1].update(start=208., end=211.)
+        self.balls[90:104] = self.balls[50:64]
+        self.balls[50:64] = [[] for _ in range(14)]
+        for i, x in enumerate(np.linspace(.37, .63, 9)):
+            self.balls[10+i] = [[x,.45,.7]]
+        self.people[70:85,0,1] = .38
+        self.assertEqual(len(self.detect()), 2)
+        self.people[10:19,1,0:3:2] -= np.linspace(.1, 0, 9)[:,None]
+        self.assertEqual([e['start'] for e in self.detect()], [208.])
+        self.people[13,1,4] = 0
+        self.assertEqual(len(self.detect()), 2)
+        self.people[13,1,4] = .9
+        self.people[:,1,5+5*3+2] = 0
+        self.assertEqual(len(self.detect()), 2)
+
+    def test_missing_or_inconclusive_evidence_preserves_the_point(self):
+        self.people[19:36,0,1] = .25
+        self.assertEqual(len(self.detect()), 3)
+        self.people[19:36,0,1] = .38
+        self.people[10:15,1,4] = 0
+        self.assertEqual(len(self.detect()), 3)
+        self.people[10:15,1,4] = .9
+        self.balls[57:64] = [[] for _ in range(7)]
+        self.assertEqual(len(self.detect()), 3)
+
+
 class ServeReviewTests(unittest.TestCase):
     def test_worker_scores_the_original_sequence_before_any_filtering(self):
         cfg, cuts, balls, people = fixture()

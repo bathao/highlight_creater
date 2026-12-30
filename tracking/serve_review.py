@@ -236,8 +236,71 @@ def order_players(people):
     return people[:, order], ends
 
 
+def is_handoff(cut, legs, following, samples, people, bodies, geometry):
+    """A player passes the ball, then settles into receive for the other player's serve."""
+    if len(legs) != 1 or len(following) < 2 or cut['end'] - cut['start'] > 4:
+        return False
+    leg, serve = legs[0], following[0]
+    a, b = leg.first, leg.last
+    delay = serve.first-b
+    if (serve.side == leg.side or following[1].side == serve.side
+            or not HZ <= delay <= 10*HZ):
+        return False
+    # Require one sustained flight from well outside the centre to the
+    # opposite half. Reject a visible toss on the sender's side.
+    sender = int(leg.side == 'right')
+    sign = 1 if sender == 0 else -1
+    if (len(leg.points) < 6 or b-a < 6 or sign*leg.points[0].x > -.25
+            or sign*leg.points[-1].x < 0):
+        return False
+    if any(p.y < -.95 and sign*p.x < -.1
+           for frame in samples[max(0,a-HZ):a] for p in frame):
+        return False
+
+    passer, receiver = bodies[sender], bodies[1-sender]
+    # Observe both players. Missing pose data must not count as standing
+    # upright or as a lack of receiver movement.
+    if not passer[0,a:a+6].all() or receiver[2,a:b-2].max() > .5:
+        return False
+    ready = passer[1,max(b, serve.first-6*HZ):serve.first-4] > .55
+    if not any(end-start >= 6 for start, end in rally.intervals(ready)):
+        return False
+
+    # Confirm a collection at the far end, or the passer walking back
+    # towards the table. These cues are normalized to the camera view.
+    distance = wrist_distance(leg, people[:serve.first], 1-sender, geometry)
+    if delay > 6*HZ:
+        # After a long pause, require a slow pass caught by a player
+        # walking away from the table. Check the actual boxes as a bent
+        # player can briefly fall below body()'s standing-height gate.
+        if (cut.get('reason') != 'flight' or b-a < 8 or distance is None
+                or distance >= .10 or passer[1,a:a+6].mean() > .5):
+            return False
+        boxes = people[a:b+4,1-sender]
+        if not (boxes[:,4] > .4).all():
+            return False
+        x = boxes[:,[0,2]].mean(axis=1)
+        return sign*(x[-3:].mean()-x[:3].mean()) > .13*geometry[1]
+    if passer[1,a:a+6].mean() > .3 or not receiver[0,a:b-2].all():
+        return False
+    if distance is not None and distance < .12:
+        return True
+    positions = people[:,sender]
+    after = positions[b:b+6]
+    if len(after) < 6 or not (after[:,4] > .4).all():
+        return False
+    x0 = positions[a:a+3, [0,2]].mean()
+    x1 = after[:, [0,2]].mean()
+    return sign*(x1-x0) > .15*geometry[1]
+
+
 def review(cfg, cuts, balls, people):
-    """Return one independent review record per original clip, in source order."""
+    """Offline review always returns one record per original clip."""
+    return review_sequence(cfg, cuts, balls, people, filter_handoffs=False)[1]
+
+
+def review_sequence(cfg, cuts, balls, people, *, filter_handoffs):
+    """Exclude confirmed handoffs before assigning service turns and IDs."""
     samples = samples_by_frame(cfg, balls)
     geometry = rally.table_geometry(cfg)
 
@@ -247,6 +310,14 @@ def review(cfg, cuts, balls, people):
     people, ends = order_players(people)
     bounds = [(index(c['start']), index(c['end'])) for c in cuts]
     runs = [opening(samples, a, b) for a, b in bounds]
+    if filter_handoffs and len(cuts) > 1:
+        bodies = [rally.body(people[:,side]) for side in (0, 1)]
+        keep = [i for i in range(len(cuts)-1)
+                if not is_handoff(cuts[i], runs[i], runs[i+1], samples, people, bodies, geometry)]
+        keep.append(len(cuts)-1)
+        cuts = [cuts[i] for i in keep]
+        bounds = [bounds[i] for i in keep]
+        runs = [runs[i] for i in keep]
     sides = [legs[0].side if legs else None for legs in runs]
 
     result = []
@@ -312,7 +383,7 @@ def review(cfg, cuts, balls, people):
         elif reaches_server and distance is not None and distance < .16 and (gesture or triple):
             record['review'] = 'possible_let'
             record['review_reason'] = 'extra_serve_and_hand_return' if triple else 'partial_turn_and_signal'
-    return result
+    return cuts, result
 
 
 def analyze(cfg, cuts, cache):

@@ -1,5 +1,56 @@
 # Auto Rally · Kế hoạch cắt gọn một trận bóng bàn
 
+## Nguyễn Minh Tú · bản 132256_d1f784 có 105 pha
+
+- [x] Đối chiếu số thứ tự trên bản đã bỏ giao lại. #41 và #75 chuyển bóng, #101 chỉ lấy đuôi pha, #105 mất cú với bóng cuối.
+- [x] Kiểm tra người nhận đi lùi và bắt bóng trước khi chờ lâu hơn để giao. Bảo vệ giao hỏng, đặc biệt khi dữ liệu tư thế thiếu.
+- [x] Khôi phục chuỗi đôi công ngay trước đoạn rất ngắn bị nhận muộn và kiểm tra các vị trí bóng cạnh tranh ở cuối cú đánh nhanh.
+- [x] Rà lại trên các cấu hình cũ, lưu video và project riêng, ghi rõ số mới.
+
+**Experimental với hai vùng Players.** #41 và #75 cách lượt giao kế tiếp 6,1 và 9,3 giây. Khi phải chờ trên 6 đến 10 giây, chỉ loại đoạn được phát hiện từ đường bóng một chiều nếu bóng đến gần cổ tay người đang đi lùi, có đủ dữ liệu về vị trí và người chuyển bóng vào tư thế nhận giao. Hai chuỗi ba lượt giao quanh #41 và #75 trở về hai lượt.
+
+**#101 → #99.** Đoạn cũ 30:42.050–30:43.900 chỉ lấy phần sau pha bóng. Khi đoạn ngắn không có bóng di chuyển gần bàn, kiểm tra thêm khoảng trống đến 0,8 giây nếu ngay trước đó có nhiều lượt qua lại theo cả hai hướng. Mốc mới 30:38.000–30:42.800 gồm cả cú giao và bốn đường bóng.
+
+**#105 → #103.** Hai mẫu liên tiếp có điểm khác được ưu tiên gần tâm bàn. Rà các điểm còn lại của BallTrack khi cú đánh nhanh đi về phía người khuất. Cần thấy bóng tiếp tục cùng hướng rồi bật lên ở phía đó. Mốc kết thúc từ 31:30.200 thành 31:31.300.
+
+**Đối chiếu.** `Rally_Experimental_1126_NguyenMinhTu_R105_Review` còn 103 pha (All có 104). 101 pha còn lại và 15 Highlight giữ nguyên mốc cắt. 121 kiểm thử đạt. So khớp dữ liệu đã lưu của 10 cấu hình cũ từ 7 source, 786 pha không đổi. Cần kiểm chứng thêm trên góc máy khác, đặc biệt khi bóng bàn bên cạnh lọt vào vùng theo dõi.
+
+[Video so sánh](workspace/ball/rallies/temp/Review_NguyenMinhTu_41_75_101_105.mp4) · [Bảng đối chiếu số event](workspace/ball/rallies/temp/NguyenMinhTu_R105_Review_mapping.csv)
+
+## Lốp bóng mất dấu · Nguyễn Minh Tú #29 trong Tu (#28 trong Pass_Review)
+
+- [x] Xem lại từ 10:03.550. Bóng đi về VĐV gần, mất dấu ở mép trái. VĐV xa còn chờ, bóng xuất hiện lại lúc 10:10.900 và nảy ở nửa bàn xa trước cú đập.
+- [x] Dùng tư thế chờ để tìm tiếp trong thời gian có giới hạn. Chỉ nối khi có quỹ đạo rơi, nảy và cú đánh về phía lưới phù hợp.
+- [x] Kiểm tra các tình huống dễ nhầm, so sánh với Pass_Review và các trận cũ, lưu bản đối chiếu.
+
+**Nguyên nhân.** Bước nối khi mất dấu người chỉ chờ bóng di chuyển gần bàn trong 0,5 giây đầu. Bước phục hồi #4 cần theo được bóng từ lúc bay lên tới lúc hạ xuống. Ở đây VĐV gần khuất và mất cả đỉnh quỹ đạo. VĐV xa vẫn chờ nhưng đứng cao dần, nên nếu yêu cầu giữ tư thế thấp suốt khoảng trống cũng sẽ bỏ sót.
+
+**Thử nghiệm với hai vùng Players.** Sau đường bóng nhanh ra khỏi đầu bàn, khi mất dấu người đỡ và đối thủ vẫn chờ, tìm điểm nảy ở nửa bàn đối diện trong tối đa 2 giây tính từ mẫu bóng đi ra. Cần thấy bóng rơi từ trên cao, nảy lên, người chờ vung vợt và bóng đi ngược về lưới. Dừng theo hướng bóng khi bóng đổi chiều hoặc mất dấu, luôn chừa chỗ cho pha tiếp. Có thể vẫn bỏ sót nếu mất cả điểm nảy, góc nhìn quá thẳng hoặc bóng trở về muộn.
+
+**Kết quả.** [Clip đã sửa](workspace/ball/rallies/temp/Review_NguyenMinhTu_Rally_29.mp4) từ 10:03.550 tới 10:12.800, thêm 2,9 giây so với mốc cũ 10:09.900. Play tăng từ 5,6 lên 8,5 giây. Pha #28 trong `Rally_Experimental_1126_NguyenMinhTu_R29_Review` là thay đổi duy nhất so với Pass_Review. Giữ 106 pha trong All, 105 sau khi bỏ một pha nghi giao lại và 15 Highlight. 118 kiểm thử đạt, 10 cấu hình cũ không đổi khi chạy lại từ dữ liệu lưu sẵn.
+
+## Chuyển bóng cho bên sắp giao · Nguyễn Minh Tú #27, #31, #34
+
+- [x] Đối chiếu số event của project `Tu` và `R4_Review` với video gốc. Cả ba đều là VĐV gần chuyển bóng cho VĐV xa trước lượt giao thực sự. Play của #31 đúng 2 giây.
+- [x] Kiểm tra đường bóng một chiều cùng tư thế và vị trí VĐV, đối chiếu pha giao kế tiếp trước khi đếm lượt giao. Bảo vệ pha giao hỏng hoặc ăn điểm nhanh.
+- [x] Kiểm tra các trận cũ, số Highlight, thay đổi nhãn giao lại và #4. Lưu project riêng cùng bảng đổi số event.
+
+**Experimental với hai vùng Players.** Chỉ loại đoạn ngắn có một đường bóng qua bàn khi người chuyển bóng đang đứng thẳng rồi hạ thấp vào tư thế nhận giao. Cần thấy bóng đến gần cổ tay người nhận hoặc người chuyển bóng bước về phía bàn. Pha kế tiếp phải có đường giao từ phía đối diện và bóng trả lại. Giữ pha nếu phát hiện tung bóng cao, có lượt đánh trả trong đoạn đang xét hoặc thiếu bằng chứng. Classic giữ nguyên.
+
+**Kết quả theo số cũ.** Loại #27, #31, #34 và bốn đoạn tương tự #43, #53, #66, #69. Còn 106/113 pha trong `Rally_All_Experimental_1126_NguyenMinhTu_Pass_Review`. Khi tính lại lượt giao, #32, #33, #35 tạo thành chuỗi ba lần giao của VĐV xa. Bộ lọc giao lại hiện có đánh dấu #32 (nay là #30 trong All). Chưa xác nhận bóng chạm lưới. Bản `Rally_Experimental_1126_NguyenMinhTu_Pass_Review` bật bỏ giao lại còn 105 pha. Giữ #4 đến 02:40.100 và 15 Highlight trên 5 giây. 10 cấu hình cũ không đổi khi chạy lại từ dữ liệu đã lưu. 115 kiểm thử Python đạt.
+
+[Video đối chiếu 7 đoạn chuyển bóng và #32](workspace/ball/rallies/temp/Review_NguyenMinhTu_Passes.mp4) · [Bảng đổi số event](workspace/ball/rallies/temp/NguyenMinhTu_Pass_Review_mapping.csv)
+
+## Đôi công có bóng bổng · Nguyễn Minh Tú #4
+
+- [x] Đối chiếu bản `015621_280c15` với source. Đầu clip 02:31.050, Play kết thúc 02:35.900 và clip dừng 02:36.200. Cả hai VĐV còn hiện rõ và bóng tiếp tục qua lại.
+- [x] Xác minh bóng lên cao rồi hạ về bàn và các lượt vung vợt tiếp theo. Tránh kéo dài khi bóng ra ngoài, người chơi đã dừng hoặc chuẩn bị giao lượt mới.
+- [x] Chạy lại các cấu hình trước, kiểm tra cả danh sách Highlight và lưu project đối chiếu riêng.
+
+**Experimental với hai vùng Players.** Khi bóng lốp cao, các mẫu có thể nằm phía trên vùng sát bàn và đường bay trên ảnh gần như thẳng đứng. Cả hai VĐV vẫn hiện rõ nên nhánh xử lý mất dấu người không kích hoạt. Bước rà mới yêu cầu quỹ đạo liên tục đi lên rồi hạ về bàn qua mốc kết thúc cũ. Chỉ nối khi cả hai bên lần lượt vung vợt trong lúc bóng di chuyển. Dừng khi mất bằng chứng chuyển động hoặc chạm biên dành cho pha kế tiếp.
+
+**Kết quả so với `c782a4e`.** [Clip #4 đã sửa](workspace/ball/rallies/temp/Review_NguyenMinhTu_Rally_4.mp4) từ 02:31.050 đến 02:40.100, dài thêm 3,9 giây. Play ước tính tăng từ 4,4 lên 8,3 giây. Project `Rally_Experimental_1126_NguyenMinhTu_R4_Review` giữ 113 pha, số Highlight trên 5 giây tăng từ 14 lên 15. Đã giải mã clip có âm thanh và kiểm tra hình ảnh cuối pha. 112 pha khác và 10 cấu hình cũ giữ nguyên. 110 kiểm thử Python đạt. Cần đối chiếu thêm với các góc máy khác và những pha bóng bổng bị mất dấu ở đỉnh.
+
 ## Bảo trì và kiểm thử hồi quy · 30/12/2026
 
 Đã tách thời gian lấy mẫu, đọc tín hiệu và chỉnh biên khỏi phần nhận diện rally. [Sơ đồ module và lệnh chạy](README.md#phát-triển) chỉ rõ nơi cần sửa. So với `e48d3e4`, toàn bộ 691 bản ghi trước lọc của 9 cấu hình trên 6 source khớp, kể cả thời gian, thống kê và nhãn giao lại. Các cấu hình có thể dùng chung một trận.
